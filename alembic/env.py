@@ -1,0 +1,17 @@
+"""Runs the database migrations against the database in DATABASE_URL."""
+
+from alembic import context
+from sqlalchemy import create_engine, pool
+
+from app.core.config import DATABASE_URL
+
+
+def run_migrations() -> None:
+    engine = create_engine(DATABASE_URL, poolclass=pool.NullPool)
+    with engine.connect() as connection:
+        context.configure(connection=connection, target_metadata=None)
+        with context.begin_transaction():
+            context.run_migrations()
+
+
+run_migrations()

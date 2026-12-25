@@ -3,9 +3,13 @@
 from collections.abc import Iterator
 
 from sqlalchemy import create_engine
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import DeclarativeBase, Session
 
 from app.core.config import DATABASE_URL
+
+class Base(DeclarativeBase):
+    """Parent of every table model."""
+
 
 # One engine for the whole application. It does not connect until first used.
 engine = create_engine(
