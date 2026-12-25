@@ -9,13 +9,23 @@ from app.core.upload import MAX_BODY_BYTES
 from app.health.router import router as health_router
 from app.invoices.router import router as invoices_router
 from app.payments.router import router as payments_router
+from app.posting.errors import PostingError
+from app.posting.router import router as posting_router
+from app.review.router import router as review_router
 
 app = FastAPI(title="CashTrace")
 app.add_middleware(BodyLimit, max_bytes=MAX_BODY_BYTES)
-for router in (health_router, invoices_router, payments_router):
+for router in (
+    health_router, invoices_router, payments_router, review_router, posting_router
+):
     app.include_router(router)
 
 
 @app.exception_handler(CsvImportError)
 def bad_csv(_: Request, error: CsvImportError) -> JSONResponse:
     return JSONResponse(status_code=400, content={"line": error.line, "message": str(error)})
+
+
+@app.exception_handler(PostingError)
+def posting_refused(_: Request, error: PostingError) -> JSONResponse:
+    return JSONResponse(status_code=error.status_code, content={"detail": str(error)})
