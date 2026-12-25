@@ -2,9 +2,9 @@ services:
   db:
     image: postgres:18.7
     environment:
-      # Test values for your own computer only.
       POSTGRES_USER: cashtrace
-      POSTGRES_PASSWORD: cashtrace
+      # From the .env file next to this one (see .env.example).
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?copy .env.example to .env and set it}
       POSTGRES_DB: cashtrace
     ports:
       # 127.0.0.1 keeps the database closed to other computers.

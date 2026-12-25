@@ -4,10 +4,15 @@ import os
 import re
 from collections.abc import Iterator
 
-TEST_DATABASE_URL = os.getenv(
-    "TEST_DATABASE_URL",
-    "postgresql+psycopg://cashtrace:cashtrace@127.0.0.1:5432/cashtrace_test",
-)
+from sqlalchemy.engine import make_url
+
+# Reading the settings has no side effects; nothing has connected yet.
+from app.core.config import database_url
+
+# The same server and password as the application, but its own database.
+TEST_DATABASE_URL = os.getenv("TEST_DATABASE_URL") or make_url(database_url()).set(
+    database="cashtrace_test"
+).render_as_string(hide_password=False)
 # This must happen before anything imports the application.
 os.environ["DATABASE_URL"] = TEST_DATABASE_URL
 # Made-up sign-ins that exist only in tests.
@@ -16,7 +21,6 @@ os.environ["CASHTRACE_USERS"] = "meera:test-token-meera,ravi:test-token-ravi"
 import pytest  # noqa: E402
 from alembic.config import Config  # noqa: E402
 from sqlalchemy import create_engine, text  # noqa: E402
-from sqlalchemy.engine import make_url  # noqa: E402
 from sqlalchemy.orm import Session  # noqa: E402
 
 from alembic import command  # noqa: E402

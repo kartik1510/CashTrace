@@ -5,7 +5,7 @@ from collections.abc import Iterator
 from sqlalchemy import create_engine
 from sqlalchemy.orm import DeclarativeBase, Session
 
-from app.core.config import DATABASE_URL
+from app.core.config import database_url
 
 
 class Base(DeclarativeBase):
@@ -14,7 +14,7 @@ class Base(DeclarativeBase):
 
 # One engine for the whole application. It does not connect until first used.
 engine = create_engine(
-    DATABASE_URL,
+    database_url(),
     pool_pre_ping=True,  # replace connections that have died
     connect_args={"connect_timeout": 3},  # fail in seconds, not minutes
 )

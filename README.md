@@ -8,6 +8,12 @@ wait for a person, with the reason written out.
 
 In PowerShell, from this folder. Start Docker Desktop first.
 
+Once, make your settings file and put your own database password in it (Git ignores it):
+
+```powershell
+Copy-Item .env.example .env
+```
+
 ```powershell
 docker compose up -d --wait
 ```
