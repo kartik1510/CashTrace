@@ -89,4 +89,7 @@ On the review screen: **Add invoices** (`demo/invoices.csv`), **Add bank stateme
 
 - TDS rates come from commercial guides, not the law. They are settings.
 - Rupees only. No connection to a real bank. Use made-up data.
+- A payment that gives only a customer name takes about half a second to search.
+- Not built yet: the email reader, name aliases, the accuracy measurement and Rule Replay.
+- A few small gaps are listed at the end of `docs/CashTrace build plan.md`.
 - Sign-in is a shared secret per user, meant for your own computer, not the internet.
