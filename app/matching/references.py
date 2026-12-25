@@ -28,8 +28,12 @@ def mentioned(narration: str, invoices: Sequence[OpenInvoice]) -> tuple[OpenInvo
 
 # A shorter or all-digit "number" is too easily a date, a phone number or a bank reference.
 SHORTEST_CLEAR = 4
-# A short piece joined on, like INV-104-A or INV-104/2, may be a different invoice.
-LONGEST_SUFFIX = 3
+# Characters that can tie a suffix on: INV-104-A, INV-104/2026, INV-104.2
+JOINERS = r"[-/_.]+"
+# The only joined pieces we know are the bank's: transfer words, IFSC codes, reference numbers.
+BANK_PIECE = re.compile(
+    r"NEFT|RTGS|IMPS|UPI|CR|DR|TRF|TRANSFER|PAYMENT|[A-Z]{4}0[A-Z0-9]{6}|(?:REF|UTR)[0-9]+"
+)
 
 
 def _is_distinctive(number: str) -> bool:
@@ -37,22 +41,42 @@ def _is_distinctive(number: str) -> bool:
     return len(letters_and_digits) >= SHORTEST_CLEAR and any(c.isalpha() for c in number)
 
 
-def _stands_alone(text: str, start: int, end: int) -> bool:
-    """True unless a joiner ties a short extra piece to the front or the back."""
-    before = re.search(r"([A-Z0-9]+)[-/_]$", text[:start])
-    after = re.match(r"[-/_]([A-Z0-9]+)", text[end:])
-    return not any(part and len(part.group(1)) <= LONGEST_SUFFIX for part in (before, after))
+def _whole(number: str) -> str:
+    return rf"(?<![A-Z0-9]){re.escape(number)}(?![A-Z0-9])"
 
 
-def clearly_named(narration: str, invoices: Sequence[OpenInvoice]) -> set[int]:
+def _stands_alone(text: str, start: int, end: int, name_words: set[str]) -> bool:
+    """False when anything unknown is joined to the front or the back."""
+    before = re.search(rf"([A-Z0-9]+){JOINERS}$", text[:start])
+    after = re.match(rf"{JOINERS}([A-Z0-9]+)", text[end:])
+    return all(
+        BANK_PIECE.fullmatch(joined.group(1)) or joined.group(1) in name_words
+        for joined in (before, after)
+        if joined
+    )
+
+
+def _blank(text: str, numbers: list[str]) -> str:
+    """The note with these numbers spaced out, so a list like INV-1/INV-2 reads as two."""
+    for number in numbers:
+        text = re.sub(_whole(number), lambda m: " " * len(m.group()), text)
+    return text
+
+
+def clearly_named(
+    narration: str, invoices: Sequence[OpenInvoice], name_words: set[str]
+) -> set[int]:
     """The mentioned invoices whose number cannot sensibly be read as anything else."""
     text = narration.upper()
+    named = mentioned(narration, invoices)
     clear = set()
-    for invoice in mentioned(narration, invoices):
+    for invoice in named:
         number = invoice.number.upper()
-        whole = rf"(?<![A-Z0-9]){re.escape(number)}(?![A-Z0-9])"
-        if _is_distinctive(number) and any(
-            _stands_alone(text, match.start(), match.end()) for match in re.finditer(whole, text)
-        ):
+        if not _is_distinctive(number):
+            continue
+        rest = _blank(text, [i.number.upper() for i in named if i.id != invoice.id])
+        # Every time it appears it must be clean: one doubtful mention is enough to ask.
+        found = list(re.finditer(_whole(number), rest))
+        if found and all(_stands_alone(rest, m.start(), m.end(), name_words) for m in found):
             clear.add(invoice.id)
     return clear

@@ -4,11 +4,12 @@ import logging
 from collections import Counter
 from dataclasses import dataclass, replace
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.core.audit import record
 from app.core.locks import ledger_lock
+from app.invoices.models import Customer, Invoice
 from app.matching.matcher import decide
 from app.matching.types import (
     Decision,
@@ -20,6 +21,7 @@ from app.matching.types import (
 )
 from app.payments.models import BankTransaction
 from app.posting.errors import AlreadyPostedError, NotFoundError
+from app.posting.models import Posting
 from app.posting.service import apply_suggestion
 from app.review.models import MatchDecision, MatchLine, MatchRejection, MatchSuggestion
 from app.review.snapshot import load_snapshot
@@ -37,7 +39,35 @@ class RunSummary:
 
 
 class _OutOfDate(Exception):
-    """An invoice changed after the run read it."""
+    """Something changed after the run read it."""
+
+
+@dataclass(frozen=True)
+class _Held:
+    """What the run read, and how far the data had got when it read it."""
+
+    snapshot: Snapshot
+    invoice: int
+    customer: int
+    posting: int
+
+
+def _latest(session: Session) -> tuple[int, int, int]:
+    """Newest invoice, customer and posting. Imports, approvals and reversals each add one."""
+    return tuple(
+        session.execute(
+            select(
+                *(
+                    select(func.coalesce(func.max(model.id), 0)).scalar_subquery()
+                    for model in (Invoice, Customer, Posting)
+                )
+            )
+        ).one()
+    )
+
+
+def _read(session: Session) -> _Held:
+    return _Held(load_snapshot(session), *_latest(session))
 
 
 def store_decision(
@@ -113,8 +143,8 @@ def _after_posting(snapshot: Snapshot, decision: Decision) -> Snapshot:
 
 
 def _match_in_transaction(
-    session: Session, payment_id: int, snapshot: Snapshot | None
-) -> tuple[Outcome | None, Snapshot | None]:
+    session: Session, payment_id: int, held: _Held | None
+) -> tuple[Outcome | None, _Held | None]:
     with session.begin():  # all of one payment, or nothing
         ledger_lock(session)
         row = session.scalar(
@@ -123,17 +153,20 @@ def _match_in_transaction(
             .with_for_update(skip_locked=True)
         )
         if row is None:  # another run has dealt with it
-            return None, snapshot
-        snapshot = snapshot or load_snapshot(session)
+            return None, held
+        if held is None or _latest(session) != (held.invoice, held.customer, held.posting):
+            held = _read(session)
         ruleset_id, settings = active_rules(session)
-        decision = decide(_as_payment(row), snapshot, settings)
+        decision = decide(_as_payment(row), held.snapshot, settings)
         suggestion_ids = store_decision(session, row.id, ruleset_id, decision)
         if decision.outcome is Outcome.AUTO:
-            if apply_suggestion(session, suggestion_ids[0], "SYSTEM") is None:
+            posting = apply_suggestion(session, suggestion_ids[0], "SYSTEM")
+            if posting is None:
                 raise _OutOfDate
-            return Outcome.AUTO, _after_posting(snapshot, decision)
+            after = _after_posting(held.snapshot, decision)
+            return Outcome.AUTO, replace(held, snapshot=after, posting=posting)
         row.status = "REVIEW" if decision.outcome is Outcome.REVIEW else "UNMATCHED"
-        return decision.outcome, snapshot
+        return decision.outcome, held
 
 
 def _record_failure(session: Session, payment_id: int) -> None:
@@ -150,11 +183,11 @@ def _record_failure(session: Session, payment_id: int) -> None:
 
 
 def _match_waiting(
-    session: Session, payment_id: int, snapshot: Snapshot | None
-) -> tuple[Outcome | None, Snapshot | None]:
+    session: Session, payment_id: int, held: _Held | None
+) -> tuple[Outcome | None, _Held | None]:
     try:
         try:
-            return _match_in_transaction(session, payment_id, snapshot)
+            return _match_in_transaction(session, payment_id, held)
         except _OutOfDate:
             return _match_in_transaction(session, payment_id, None)  # look again, freshly
     except Exception:
@@ -171,11 +204,11 @@ def run_matching(session: Session, user: str = "SYSTEM") -> RunSummary:
             .where(BankTransaction.status == "UNMATCHED")
             .order_by(BankTransaction.value_date, BankTransaction.id)
         ).all()
-        snapshot = load_snapshot(session) if waiting else None
+        held = _read(session) if waiting else None
         record(session, user, "MATCHING_RUN", "bank_transaction", len(waiting))
     counts: Counter[Outcome] = Counter()
     for payment_id in waiting:
-        outcome, snapshot = _match_waiting(session, payment_id, snapshot)
+        outcome, held = _match_waiting(session, payment_id, held)
         if outcome is not None:
             counts[outcome] += 1
     return RunSummary(counts[Outcome.AUTO], counts[Outcome.REVIEW], counts[Outcome.UNMATCHED])

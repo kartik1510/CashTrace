@@ -1,12 +1,14 @@
 """Reads the invoices file."""
 
 import re
+import unicodedata
 from datetime import date
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.core.csv_import import CsvImportError, parse_amount, parse_date, read_rows, required
+from app.core.locks import ledger_lock
 from app.core.results import ImportResult
 from app.invoices.models import Customer, Invoice
 from app.matching.payer_name import normalise
@@ -39,14 +41,29 @@ def _tds_rule_id(rules: list[TdsRule], code: str, on: date, line: int) -> int | 
     raise CsvImportError(line, f"no TDS rate called {code!r} on {on}")
 
 
-def _customer_id(session: Session, known: dict[str, int], name: str) -> int:
-    same = normalise(name) or name  # "ASHA TRADERS PVT LTD" is Asha Traders
-    if same not in known:
-        customer = Customer(name=name)
-        session.add(customer)
-        session.flush()
-        known[same] = customer.id
-    return known[same]
+def _identity(name: str) -> str:
+    """Same business only if it differs by nothing but case, spacing and punctuation."""
+    folded = unicodedata.normalize("NFKC", name).casefold()
+    # Keeps letters, digits and marks of every script; only punctuation and spaces go.
+    kept = (c if unicodedata.category(c)[0] in "LNM" else " " for c in folded)
+    return " ".join("".join(kept).split())
+
+
+def _customer_id(session: Session, known: dict[str, tuple[int, str]], name: str, line: int) -> int:
+    who = _identity(name)
+    if who in known:
+        return known[who][0]
+    # Matching would read these as one name, but they may be two businesses. Ask, do not guess.
+    for _, other_name in known.values():
+        if normalise(other_name) == normalise(name):
+            raise CsvImportError(
+                line, f"{name!r} looks like the customer {other_name!r}: use one spelling"
+            )
+    customer = Customer(name=name)
+    session.add(customer)
+    session.flush()
+    known[who] = (customer.id, name)
+    return customer.id
 
 
 def import_invoices(
@@ -54,10 +71,11 @@ def import_invoices(
 ) -> ImportResult:
     rows = read_rows(content, COLUMNS)
     with session.begin():
+        ledger_lock(session)  # a matching run must not post on a half-seen list
         batch_id, is_new = start_batch(session, "INVOICES", file_name, content, actor)
         if not is_new:
             return ImportResult(batch_id, 0, len(rows))
-        customers = {normalise(c.name) or c.name: c.id for c in session.scalars(select(Customer))}
+        customers = {_identity(c.name): (c.id, c.name) for c in session.scalars(select(Customer))}
         rules = list(session.scalars(select(TdsRule)))
         added = skipped = 0
         for line, row in rows:
@@ -75,7 +93,9 @@ def import_invoices(
                     line, "total must be taxable_value plus gst_amount, above zero"
                 )
             values = {
-                "customer_id": _customer_id(session, customers, required(row, "customer", line)),
+                "customer_id": _customer_id(
+                    session, customers, required(row, "customer", line), line
+                ),
                 "invoice_date": invoice_date,
                 "taxable_value": taxable,
                 "gst_amount": gst,

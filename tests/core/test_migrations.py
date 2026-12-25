@@ -1,6 +1,6 @@
-from alembic import command
 from alembic.config import Config
 
+from alembic import command
 from app.core.database import engine
 from tests.support import ROOT, data_file, query, signed_in
 

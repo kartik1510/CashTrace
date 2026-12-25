@@ -46,6 +46,11 @@ def sample(client):
         ("INV-104", "PAID INV-104-A"),
         ("INV-104", "PAID INV-104/2"),
         ("INV-104", "A-INV-104"),
+        ("INV-104", "PAID INV-104-2026"),
+        ("INV-104", "PAID INV-104/0002"),
+        ("INV-104", "PAID INV-104--A"),
+        ("INV-104", "PAID INV-104.2"),
+        ("INV-104", "INV-104 THEN INV-104-B"),
     ],
 )
 def test_an_unclear_number_never_posts_by_itself(number, note):
@@ -219,13 +224,33 @@ def test_broken_files_are_refused_not_guessed(rows):
 
 
 # Important 6 and 7.
-def test_one_customer_spelled_two_ways_is_one_customer():
+def test_case_and_punctuation_do_not_make_a_second_customer():
+    client = signed_in()
     invoices(
-        signed_in(),
+        client,
         "Asha Traders,INV-1,2026-11-01,100.00,18.00,118.00,",
-        "ASHA TRADERS PVT LTD,INV-2,2026-11-01,100.00,18.00,118.00,",
+        "ASHA  TRADERS.,INV-2,2026-11-01,100.00,18.00,118.00,",
     )
     assert query("SELECT count(*) FROM customer")[0][0] == 1
+
+
+def test_a_different_legal_form_is_neither_merged_nor_silently_added():
+    client = signed_in()
+    invoices(client, "Asha Traders LLP,INV-1,2026-11-01,100.00,18.00,118.00,")
+    response = invoices(client, "Asha Traders Pvt Ltd,INV-2,2026-11-01,100.00,18.00,118.00,")
+    assert (response.status_code, response.json()["line"]) == (400, 2)
+    assert "Asha Traders LLP" in response.json()["message"]
+    assert query("SELECT count(*) FROM customer")[0][0] == 1
+
+
+def test_names_in_another_script_are_never_merged():
+    response = invoices(
+        signed_in(),
+        "Asha \u0906\u0936\u093e,INV-1,2026-11-01,100.00,18.00,118.00,",
+        "Asha,INV-2,2026-11-01,100.00,18.00,118.00,",
+    )
+    assert response.status_code == 400
+    assert query("SELECT count(*) FROM customer")[0][0] == 0
 
 
 def test_rows_with_zero_credit_are_skipped():
@@ -252,3 +277,45 @@ def test_a_run_reads_the_invoices_once(monkeypatch):
     monkeypatch.setattr(run_service, "load_snapshot", lambda s: calls.append(1) or real(s))
     assert client.post("/matching/run").json()["auto"] == 4
     assert len(calls) == 1
+
+
+@pytest.mark.parametrize(
+    "note", ["PAID INV-104.", "PAID INV-104. THANKS", "UPI/INV-104", "ASHA-INV-104"]
+)
+def test_ordinary_punctuation_around_a_number_still_posts(note):
+    only = invoice(1, "INV-104", "1180")
+    assert decide(payment("1180", note), snapshot(only), SETTINGS).outcome == Outcome.AUTO
+
+
+def test_two_numbers_joined_by_a_slash_still_post():
+    both = (invoice(1, "INV-104", "1180"), invoice(2, "INV-105", "1180"))
+    decision = decide(payment("2360", "INV-104/INV-105"), snapshot(*both), SETTINGS)
+    assert decision.outcome == Outcome.AUTO
+
+
+def test_a_run_notices_a_customer_added_while_it_is_running(monkeypatch):
+    from app.review import run_service
+
+    client = signed_in()
+    invoices(
+        client,
+        "Asha,INV-1001,2026-11-01,100.00,18.00,118.00,",
+        "Asha,INV-1002,2026-11-01,100.00,18.00,118.00,",
+    )
+    statement(
+        client,
+        "001,2026-12-01,W1,ASHA TRADERS INV-1001,118.00,0.00",
+        "001,2026-12-02,W2,ASHA TRADERS INV-1002,118.00,0.00",
+    )
+    real = run_service._match_in_transaction
+    done = []
+
+    def add_a_closer_name_after_the_first(session, payment, held):
+        result = real(session, payment, held)
+        if not done:
+            done.append(1)
+            invoices(signed_in("ravi"), "Asha Traders,INV-2000,2026-11-01,100.00,18.00,118.00,")
+        return result
+
+    monkeypatch.setattr(run_service, "_match_in_transaction", add_a_closer_name_after_the_first)
+    assert client.post("/matching/run").json() == {"auto": 1, "review": 1, "unmatched": 0}
