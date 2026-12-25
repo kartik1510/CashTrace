@@ -2,7 +2,8 @@
 
 from collections.abc import Sequence
 
-from app.matching.exact_rule import ExactReferenceRule
+from app.matching.named_rule import NamedInvoiceRule
+from app.matching.payer_name import points_elsewhere
 from app.matching.references import mentioned
 from app.matching.types import (
     Answer,
@@ -16,7 +17,7 @@ from app.matching.types import (
     Snapshot,
 )
 
-DEFAULT_RULES: tuple[MatchRule, ...] = (ExactReferenceRule(),)
+DEFAULT_RULES: tuple[MatchRule, ...] = (NamedInvoiceRule(),)
 
 
 def _blockers(
@@ -37,7 +38,10 @@ def _blockers(
         blockers.append(Rejection(used, ReasonCode.SEARCH_INCOMPLETE))
     if set(used) != named:
         blockers.append(Rejection(used, ReasonCode.NOT_NAMED))
-    if len({i.customer_id for i in snapshot.invoices if i.id in used}) > 1:
+    owners = {i.customer_id for i in snapshot.invoices if i.id in used}
+    if len(owners) > 1 or any(
+        points_elsewhere(payment.narration, owner, snapshot.customers) for owner in owners
+    ):
         blockers.append(Rejection(used, ReasonCode.NAME_CONFLICT))
     if best.score < settings.auto_post_threshold:
         blockers.append(Rejection(used, ReasonCode.BELOW_THRESHOLD))
