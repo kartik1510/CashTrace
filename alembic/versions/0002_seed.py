@@ -48,5 +48,7 @@ def upgrade() -> None:
 
 
 def downgrade() -> None:
-    op.execute("DELETE FROM ruleset WHERE note = 'version 1'")
-    op.execute("DELETE FROM tds_rule WHERE code IN ('PROF_10', 'TECH_2')")
+    """Nothing to do: the seeded rows go when migration 0001 drops the tables.
+
+    Deleting them here would fail, because decisions and postings point at rule version 1.
+    """
