@@ -1,0 +1,4 @@
+customer,invoice_number,invoice_date,taxable_value,gst_amount,total,tds_code
+Asha Traders,INV-1041,2026-11-02,50000.00,9000.00,59000.00,PROF_10
+Asha Traders,INV-1042,2026-11-09,20000.00,3600.00,23600.00,PROF_10
+Bharat Stores,INV-104,2026-11-10,1000.00,180.00,1180.00,

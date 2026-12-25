@@ -17,3 +17,7 @@ def clean_database() -> None:
     """Empty every data table. Settings (rule versions, TDS rates) stay."""
     with engine.begin() as connection:
         connection.execute(text(f"TRUNCATE {', '.join(DATA_TABLES)} RESTART IDENTITY CASCADE"))
+
+
+def data_file(name: str) -> bytes:
+    return (ROOT / "tests" / "data" / name).read_bytes()
