@@ -43,7 +43,7 @@ shows where every rupee went, and the list underneath says why it waits for a pe
 One application, organised by feature, with a PostgreSQL database.
 
 ```mermaid
-flowchart LR
+flowchart TD
     CSV[Invoices and bank statement<br/>CSV files] --> IMP[Import<br/>strict checks, no duplicates]
     IMP --> DB[(PostgreSQL)]
     DB --> M[Matcher<br/>reads only, writes nothing]
