@@ -28,7 +28,8 @@ def describe(
     reason: ReasonCode, invoice_ids: Sequence[int], gap: Decimal | None, numbers: Mapping[int, str]
 ) -> str:
     invoices = ", ".join(numbers.get(invoice_id, "?") for invoice_id in invoice_ids)
-    if reason is ReasonCode.AMOUNT_GAP:
+    if reason in (ReasonCode.AMOUNT_GAP, ReasonCode.CLOSEST_TOTAL):
         direction = "short by" if gap > 0 else "over by"
-        return f"{invoices}: {direction} Rs {abs(gap):,.2f}"
+        start = "Closest found: " if reason is ReasonCode.CLOSEST_TOTAL else ""
+        return f"{start}{invoices}: {direction} Rs {abs(gap):,.2f}"
     return SENTENCES[reason].format(invoices=invoices)

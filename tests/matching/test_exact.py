@@ -50,4 +50,6 @@ def test_wrong_amount_is_review_with_gap():
 def test_no_number_is_unmatched():
     decision = run("500", "UPI UNKNOWN", INV_104)
     assert decision.outcome == Outcome.UNMATCHED
-    assert [r.reason for r in decision.rejections] == [ReasonCode.NO_INVOICE_NUMBER]
+    assert [r.reason for r in decision.rejections] == [
+        ReasonCode.NO_INVOICE_NUMBER, ReasonCode.NAME_NOT_RECOGNISED
+    ]

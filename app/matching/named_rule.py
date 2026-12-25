@@ -21,6 +21,10 @@ from app.matching.types import (
 )
 
 
+# How many different answers are kept. More than one already means a person decides.
+MAX_ANSWERS = 5
+
+
 def allowed_difference(count: int, settings: RuleSettings) -> Decimal:
     return min(settings.tolerance_per_invoice * count, settings.tolerance_max)
 
@@ -79,7 +83,7 @@ class NamedInvoiceRule:
                 lines = with_rounding(choice, gap)
                 score = reference_score(lines, settings.exact_reference_points, settings)
                 answers.append(Answer(lines, score))
-                if len(answers) >= settings.max_per_answer:
+                if len(answers) >= MAX_ANSWERS:
                     break
             elif closest_gap is None or abs(gap) < abs(closest_gap):
                 closest_gap = gap

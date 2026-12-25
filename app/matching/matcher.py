@@ -2,6 +2,7 @@
 
 from collections.abc import Sequence
 
+from app.matching.combination_rule import CombinationRule
 from app.matching.named_rule import NamedInvoiceRule
 from app.matching.payer_name import points_elsewhere
 from app.matching.references import mentioned
@@ -17,7 +18,8 @@ from app.matching.types import (
     Snapshot,
 )
 
-DEFAULT_RULES: tuple[MatchRule, ...] = (NamedInvoiceRule(),)
+# Order matters: the search runs only when the rules before it found nothing.
+DEFAULT_RULES: tuple[MatchRule, ...] = (NamedInvoiceRule(), CombinationRule())
 
 
 def _blockers(
@@ -58,6 +60,8 @@ def decide(
     rejections: list[Rejection] = []
     complete = True
     for rule in rules:
+        if answers and getattr(rule, "only_if_unsettled", False):
+            continue
         result = rule.apply(payment, snapshot, settings)
         for answer in result.answers:
             known = answers.get(answer.key)
@@ -71,7 +75,8 @@ def decide(
         blockers = _blockers(payment, snapshot, settings, ranked, complete)
         outcome = Outcome.REVIEW if blockers else Outcome.AUTO
         return Decision(outcome, ranked, tuple(blockers + rejections), complete)
-    if mentioned(payment.narration, snapshot.invoices):
-        return Decision(Outcome.REVIEW, (), tuple(rejections), complete)
-    rejections.append(Rejection((), ReasonCode.NO_INVOICE_NUMBER))
-    return Decision(Outcome.UNMATCHED, (), tuple(rejections), complete)
+    named = mentioned(payment.narration, snapshot.invoices)
+    if not named:
+        rejections.insert(0, Rejection((), ReasonCode.NO_INVOICE_NUMBER))
+    outcome = Outcome.REVIEW if named or not complete else Outcome.UNMATCHED
+    return Decision(outcome, (), tuple(rejections), complete)
