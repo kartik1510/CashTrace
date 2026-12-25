@@ -1,10 +1,14 @@
 """Reads a bank statement. Only money received (the credit column) is kept."""
 
+from datetime import date
+from decimal import Decimal
+
 from sqlalchemy import select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
 from app.core.csv_import import (
+    AMOUNT_PATTERN,
     CsvImportError,
     parse_amount,
     parse_date,
@@ -12,11 +16,24 @@ from app.core.csv_import import (
     required,
     sha256,
 )
+from app.core.money import money
 from app.core.results import ImportResult
 from app.payments.batches import start_batch
 from app.payments.models import BankTransaction
 
 COLUMNS = ("account_no", "value_date", "bank_ref", "narration", "credit", "balance")
+
+
+def _fallback_key(
+    line: int, value_date: date, amount: Decimal, narration: str, row: dict[str, str]
+) -> str:
+    """Without a bank reference, the running balance tells equal payments apart."""
+    balance = row["balance"]
+    if not AMOUNT_PATTERN.fullmatch(balance.removeprefix("-")):
+        raise CsvImportError(line, "a line needs a bank reference or a plain running balance")
+    # Parsed first, so 1500 and 1500.00 are the same line.
+    value = money(balance.removeprefix("-")) * (-1 if balance.startswith("-") else 1)
+    return sha256(f"{value_date}|{amount}|{narration}|{value}".encode())
 
 
 def import_statement(
@@ -29,19 +46,15 @@ def import_statement(
             return ImportResult(batch_id, 0, len(rows))
         added = skipped = 0
         for line, row in rows:
-            if not row["credit"]:
-                skipped += 1
+            credit = row["credit"]
+            if not credit or (AMOUNT_PATTERN.fullmatch(credit) and not money(credit)):
+                skipped += 1  # no money received on this line
                 continue
             account = required(row, "account_no", line)
             value_date = parse_date(row["value_date"], line)
-            amount = parse_amount(row["credit"], line, "credit")
-            if amount <= 0:
-                raise CsvImportError(line, "credit must be above zero")
+            amount = parse_amount(credit, line, "credit")
             narration = row["narration"]
-            # Without a bank reference, the running balance tells equal payments apart.
-            line_key = row["bank_ref"] or sha256(
-                f"{value_date}|{amount}|{narration}|{row['balance']}".encode()
-            )
+            line_key = row["bank_ref"] or _fallback_key(line, value_date, amount, narration, row)
             inserted = session.scalar(
                 insert(BankTransaction)
                 .values(

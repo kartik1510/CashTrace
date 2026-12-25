@@ -16,7 +16,14 @@ const EMPTY = {
   "": "No payments yet. Add your invoices first, then a bank statement.",
 };
 
-const state = { token: sessionStorage.getItem("cashtrace-token"), status: "REVIEW", selected: null };
+const PAGE = 100;
+const state = {
+  token: sessionStorage.getItem("cashtrace-token"),
+  status: "REVIEW",
+  selected: null,
+  offset: 0,
+  total: 0,
+};
 
 function el(tag, options = {}, ...children) {
   const node = document.createElement(tag);
@@ -36,16 +43,15 @@ function say(text, failed = false) {
   box.classList.toggle("error", failed);
 }
 
-async function api(path, { method = "GET", body } = {}) {
-  const response = await fetch(path, {
-    method,
-    body,
-    headers: { Authorization: `Bearer ${state.token}` },
-  });
+async function api(path, { method = "GET", body, json = false } = {}) {
+  const headers = { Authorization: `Bearer ${state.token}` };
+  if (json) headers["Content-Type"] = "application/json";
+  const response = await fetch(path, { method, body, headers });
   if (response.status === 401) {
     signOut("That token was not accepted.");
     throw new Error("Sign in again.");
   }
+  if (response.headers.has("x-total-count")) state.total = Number(response.headers.get("x-total-count"));
   const data = await response.json().catch(() => ({}));
   if (!response.ok) {
     const where = data.line ? `Line ${data.line}: ` : "";
@@ -67,8 +73,16 @@ async function act(button, work) {
 }
 
 async function refresh() {
-  const filter = state.status ? `?status=${state.status}` : "";
-  const [summary, payments] = await Promise.all([api("/reports/summary"), api(`/payments${filter}`)]);
+  const filter = state.status ? `&status=${state.status}` : "";
+  const [summary, payments] = await Promise.all([
+    api("/reports/summary"),
+    api(`/payments?limit=${PAGE}&offset=${state.offset}${filter}`),
+  ]);
+  if (!payments.length && state.offset) {
+    state.offset = Math.max(0, state.offset - PAGE);
+    await refresh();
+    return;
+  }
   byId("total-received").textContent = money(summary.received);
   byId("total-owed").textContent = money(summary.outstanding);
   for (const span of document.querySelectorAll("[data-count]")) {
@@ -107,6 +121,16 @@ function renderQueue(payments) {
   const empty = byId("queue-empty");
   empty.textContent = EMPTY[state.status];
   empty.hidden = payments.length > 0;
+  // Never let a long list look complete when it is not.
+  byId("pager").hidden = state.total <= PAGE;
+  byId("page-position").textContent = `${state.offset + 1} to ${state.offset + payments.length} of ${state.total}`;
+  byId("page-back").disabled = state.offset === 0;
+  byId("page-next").disabled = state.offset + payments.length >= state.total;
+}
+
+function turnPage(step) {
+  state.offset = Math.max(0, state.offset + step);
+  refresh().catch((error) => say(error.message, true));
 }
 
 function segment(kind, size) {
@@ -185,13 +209,69 @@ function reverseButton(postingId) {
   }));
 }
 
+// One open invoice a person can tick, with "after TDS" where a rate applies.
+function choiceRow(invoice) {
+  const pick = el("input", { type: "checkbox", class: "pick", value: invoice.number });
+  const tds = paise(invoice.tds) ? el("input", { type: "checkbox", class: "tds-held" }) : null;
+  return el("li", { "data-search": `${invoice.number} ${invoice.customer}`.toLowerCase() },
+    el("label", {}, pick, el("span", { text: `${invoice.number}, ${invoice.customer}, owes ${money(invoice.owed)}` })),
+    tds ? el("label", { class: "held" }, tds, el("span", { text: `TDS ${money(invoice.tds)} held back` })) : null);
+}
+
+function chooser(paymentId, invoices) {
+  const list = el("ul", { class: "choices" }, ...invoices.map(choiceRow));
+  const find = el("input", { type: "search", "aria-label": "Find by invoice or customer", placeholder: "Find by invoice or customer" });
+  find.addEventListener("input", () => {
+    for (const row of list.children) row.hidden = !row.dataset.search.includes(find.value.toLowerCase());
+  });
+  const post = el("button", { type: "button", class: "primary", text: "Post chosen invoices" });
+  post.addEventListener("click", () => act(post, async () => {
+    const lines = [...list.querySelectorAll(".pick:checked")].map((pick) => ({
+      invoice_number: pick.value,
+      after_tds: Boolean(pick.closest("li").querySelector(".tds-held:checked")),
+    }));
+    if (!lines.length) throw new Error("Tick at least one invoice.");
+    await api(`/payments/${paymentId}/choose`, {
+      method: "POST",
+      body: JSON.stringify({ lines }),
+      json: true,
+    });
+    return "Posted.";
+  }));
+  return el("div", {},
+    el("p", { class: "meta", text: "Money is given to the ticked invoices from top to bottom. The last one can be part paid." }),
+    find, list, el("div", { class: "actions" }, post));
+}
+
+// What a person can always do with a payment that is not posted yet.
+function ownChoice(paymentId) {
+  const holder = el("div", { class: "own-choice" });
+  const again = el("button", { type: "button", text: "Match again" });
+  again.addEventListener("click", () => act(again, async () => {
+    await api(`/payments/${paymentId}/rematch`, { method: "POST" });
+    return "Matched again. Nothing is posted until you approve.";
+  }));
+  const choose = el("button", { type: "button", text: "Choose invoices" });
+  choose.addEventListener("click", async () => {
+    choose.disabled = true;
+    try {
+      holder.append(chooser(paymentId, await api("/invoices/open")));
+    } catch (error) {
+      say(error.message, true);
+      choose.disabled = false;
+    }
+  });
+  holder.append(el("div", { class: "actions" }, again, choose));
+  return holder;
+}
+
 function suggestionBlock(view, suggestion, position) {
   const title = suggestion.status === "APPROVED" ? "Posted as" : `Suggestion ${position}`;
   const stateWords = { PENDING: "", APPROVED: "", REJECTED: "Rejected", STALE: "Out of date" };
   return el("article", { class: "suggestion" },
     el("header", {},
       el("h3", { text: title }),
-      el("span", { text: `score ${suggestion.score}` }),
+      el("span", { text: suggestion.source === "MANUAL" ? "chosen by hand" : `score ${suggestion.score}` }),
       el("span", { text: stateWords[suggestion.status] })),
     moneyStrip(view.payment, suggestion),
     lineTable(suggestion),
@@ -214,6 +294,7 @@ async function show(paymentId) {
       : null,
     ...shown.map((suggestion, index) => suggestionBlock(view, suggestion, index + 1)),
     posted && view.posting_id ? reverseButton(view.posting_id) : null,
+    posted ? null : ownChoice(payment.id),
     !posted && view.reasons.length
       ? el("section", { class: "reasons" },
           el("h3", { text: why[payment.status] }),
@@ -259,6 +340,8 @@ byId("sign-in-form").addEventListener("submit", (event) => {
   enter().catch((error) => { byId("sign-in-error").textContent = error.message; });
 });
 byId("sign-out").addEventListener("click", () => signOut());
+byId("page-back").addEventListener("click", () => turnPage(-PAGE));
+byId("page-next").addEventListener("click", () => turnPage(PAGE));
 byId("invoices-file").addEventListener("change", (event) => upload(event.target, "/imports/invoices", "invoices"));
 byId("statement-file").addEventListener("change", (event) => upload(event.target, "/imports/statements", "payments"));
 byId("run").addEventListener("click", (event) => act(event.currentTarget, async () => {
@@ -269,6 +352,7 @@ for (const button of document.querySelectorAll(".filters button")) {
   button.addEventListener("click", () => {
     state.status = button.dataset.status;
     state.selected = null;
+    state.offset = 0;
     for (const other of document.querySelectorAll(".filters button")) {
       other.setAttribute("aria-pressed", String(other === button));
     }

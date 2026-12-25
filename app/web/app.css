@@ -146,6 +146,13 @@ th { font-weight: 600; color: var(--soft); }
 th:first-child, td:first-child, th:nth-child(2), td:nth-child(2) { text-align: left; }
 .actions { display: flex; flex-wrap: wrap; gap: 0.75rem; margin-top: 0.9rem; }
 
+.pager { display: flex; justify-content: space-between; align-items: center; padding: 0.6rem 0.9rem; }
+.own-choice { margin-top: 1.5rem; border-top: 1px solid var(--rule); padding-top: 0.25rem; }
+.own-choice input[type="search"] { width: 100%; padding: 0.4rem; border: 1px solid var(--soft); border-radius: 4px; }
+.choices { list-style: none; margin: 0.5rem 0 0; padding: 0; max-height: 18rem; overflow-y: auto; }
+.choices li { border-bottom: 1px solid var(--rule); padding: 0.35rem 0; }
+.choices label { display: flex; gap: 0.5rem; align-items: baseline; }
+.choices .held { margin-left: 1.5rem; color: var(--carbon); font-size: 0.9rem; }
 .reasons { margin-top: 1.75rem; }
 .reasons ul { padding-left: 1.1rem; margin: 0.5rem 0 0; }
 .reasons li { margin-bottom: 0.25rem; }

@@ -1,20 +1,32 @@
 """Runs the matcher over waiting payments and records every decision."""
 
+import logging
 from collections import Counter
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.core.audit import record
+from app.core.locks import ledger_lock
 from app.matching.matcher import decide
-from app.matching.types import Decision, Outcome, Payment
+from app.matching.types import (
+    Decision,
+    Outcome,
+    Payment,
+    ReasonCode,
+    Rejection,
+    Snapshot,
+)
 from app.payments.models import BankTransaction
+from app.posting.errors import AlreadyPostedError, NotFoundError
 from app.posting.service import apply_suggestion
 from app.review.models import MatchDecision, MatchLine, MatchRejection, MatchSuggestion
 from app.review.snapshot import load_snapshot
 from app.rules.service import active_rules
 
 MAX_REJECTIONS = 20
+logger = logging.getLogger(__name__)
 
 
 @dataclass(frozen=True)
@@ -22,6 +34,10 @@ class RunSummary:
     auto: int
     review: int
     unmatched: int
+
+
+class _OutOfDate(Exception):
+    """An invoice changed after the run read it."""
 
 
 def store_decision(
@@ -69,39 +85,120 @@ def store_decision(
     return suggestion_ids
 
 
-def match_one(session: Session, payment_id: int) -> Outcome | None:
-    """Decide one payment in the caller's transaction. None if another run has it."""
-    row = session.scalar(
-        select(BankTransaction)
-        .where(BankTransaction.id == payment_id, BankTransaction.status == "UNMATCHED")
-        .with_for_update(skip_locked=True)
+def retire_suggestions(session: Session, payment_id: int) -> None:
+    """A new decision replaces whatever was still waiting for this payment."""
+    for suggestion in session.scalars(
+        select(MatchSuggestion)
+        .join(MatchDecision, MatchSuggestion.decision_id == MatchDecision.id)
+        .where(MatchDecision.bank_transaction_id == payment_id, MatchSuggestion.status == "PENDING")
+    ):
+        suggestion.status = "STALE"
+
+
+def _as_payment(row: BankTransaction) -> Payment:
+    return Payment(row.id, row.value_date, row.amount, row.narration)
+
+
+def _after_posting(snapshot: Snapshot, decision: Decision) -> Snapshot:
+    """The same snapshot with what was just posted taken off, so it need not be read again."""
+    closed = {
+        line.invoice_id: line.cash + line.tds + line.charge + line.rounding
+        for line in decision.answers[0].lines
+    }
+    invoices = tuple(
+        replace(i, amount_settled=i.amount_settled + closed[i.id]) if i.id in closed else i
+        for i in snapshot.invoices
     )
-    if row is None:
-        return None
-    ruleset_id, settings = active_rules(session)
-    payment = Payment(row.id, row.value_date, row.amount, row.narration)
-    decision = decide(payment, load_snapshot(session), settings)
-    suggestion_ids = store_decision(session, row.id, ruleset_id, decision)
-    if decision.outcome is Outcome.AUTO:
-        if apply_suggestion(session, suggestion_ids[0], "SYSTEM") is not None:
-            return Outcome.AUTO
+    return replace(snapshot, invoices=invoices)
+
+
+def _match_in_transaction(
+    session: Session, payment_id: int, snapshot: Snapshot | None
+) -> tuple[Outcome | None, Snapshot | None]:
+    with session.begin():  # all of one payment, or nothing
+        ledger_lock(session)
+        row = session.scalar(
+            select(BankTransaction)
+            .where(BankTransaction.id == payment_id, BankTransaction.status == "UNMATCHED")
+            .with_for_update(skip_locked=True)
+        )
+        if row is None:  # another run has dealt with it
+            return None, snapshot
+        snapshot = snapshot or load_snapshot(session)
+        ruleset_id, settings = active_rules(session)
+        decision = decide(_as_payment(row), snapshot, settings)
+        suggestion_ids = store_decision(session, row.id, ruleset_id, decision)
+        if decision.outcome is Outcome.AUTO:
+            if apply_suggestion(session, suggestion_ids[0], "SYSTEM") is None:
+                raise _OutOfDate
+            return Outcome.AUTO, _after_posting(snapshot, decision)
+        row.status = "REVIEW" if decision.outcome is Outcome.REVIEW else "UNMATCHED"
+        return decision.outcome, snapshot
+
+
+def _record_failure(session: Session, payment_id: int) -> None:
+    with session.begin():
+        row = session.get(BankTransaction, payment_id, with_for_update=True)
+        if row.status != "UNMATCHED":
+            return
+        ruleset_id, _ = active_rules(session)
+        failed = Decision(
+            Outcome.REVIEW, (), (Rejection((), ReasonCode.MATCH_FAILED),), search_complete=False
+        )
+        store_decision(session, payment_id, ruleset_id, failed)
         row.status = "REVIEW"
-        return Outcome.REVIEW
-    row.status = "REVIEW" if decision.outcome is Outcome.REVIEW else "UNMATCHED"
-    return decision.outcome
 
 
-def run_matching(session: Session) -> RunSummary:
+def _match_waiting(
+    session: Session, payment_id: int, snapshot: Snapshot | None
+) -> tuple[Outcome | None, Snapshot | None]:
+    try:
+        try:
+            return _match_in_transaction(session, payment_id, snapshot)
+        except _OutOfDate:
+            return _match_in_transaction(session, payment_id, None)  # look again, freshly
+    except Exception:
+        # One payment that breaks must not hide all the payments after it.
+        logger.exception("payment %s could not be matched", payment_id)
+        _record_failure(session, payment_id)
+        return Outcome.REVIEW, None
+
+
+def run_matching(session: Session, user: str = "SYSTEM") -> RunSummary:
     with session.begin():
         waiting = session.scalars(
             select(BankTransaction.id)
             .where(BankTransaction.status == "UNMATCHED")
             .order_by(BankTransaction.value_date, BankTransaction.id)
         ).all()
+        snapshot = load_snapshot(session) if waiting else None
+        record(session, user, "MATCHING_RUN", "bank_transaction", len(waiting))
     counts: Counter[Outcome] = Counter()
     for payment_id in waiting:
-        with session.begin():  # one transaction per payment: all of it or nothing
-            outcome = match_one(session, payment_id)
+        outcome, snapshot = _match_waiting(session, payment_id, snapshot)
         if outcome is not None:
             counts[outcome] += 1
     return RunSummary(counts[Outcome.AUTO], counts[Outcome.REVIEW], counts[Outcome.UNMATCHED])
+
+
+def rematch(session: Session, payment_id: int, user: str) -> Outcome:
+    """Match one waiting payment again. It only ever suggests."""
+    with session.begin():
+        ledger_lock(session)
+        row = session.get(BankTransaction, payment_id, with_for_update=True)
+        if row is None:
+            raise NotFoundError("no such payment")
+        if row.status == "POSTED":
+            raise AlreadyPostedError("this payment is already posted")
+        retire_suggestions(session, payment_id)
+        ruleset_id, settings = active_rules(session)
+        decision = decide(_as_payment(row), load_snapshot(session), settings)
+        asked = replace(
+            decision,
+            outcome=Outcome.REVIEW,
+            rejections=(Rejection((), ReasonCode.ASKED_AGAIN), *decision.rejections),
+        )
+        store_decision(session, row.id, ruleset_id, asked)
+        row.status = "REVIEW"
+        record(session, user, "REMATCHED", "bank_transaction", row.id)
+        return decision.outcome

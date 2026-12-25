@@ -6,7 +6,7 @@ from app.matching.combination_rule import CombinationRule
 from app.matching.named_rule import NamedInvoiceRule
 from app.matching.near_rule import NearReferenceRule
 from app.matching.payer_name import points_elsewhere
-from app.matching.references import mentioned
+from app.matching.references import clearly_named, mentioned
 from app.matching.types import (
     Answer,
     Decision,
@@ -41,6 +41,8 @@ def _blockers(
         blockers.append(Rejection(used, ReasonCode.SEARCH_INCOMPLETE))
     if set(used) != named:
         blockers.append(Rejection(used, ReasonCode.NOT_NAMED))
+    elif not named <= clearly_named(payment.narration, snapshot.invoices):
+        blockers.append(Rejection(used, ReasonCode.REFERENCE_UNCLEAR))
     owners = {i.customer_id for i in snapshot.invoices if i.id in used}
     if len(owners) > 1 or any(
         points_elsewhere(payment.narration, owner, snapshot.customers) for owner in owners

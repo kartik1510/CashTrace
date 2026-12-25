@@ -15,12 +15,16 @@ SENTENCES = {
     ReasonCode.NAME_NOT_RECOGNISED: "No customer name found in the note, so no search",
     ReasonCode.NAME_CONFLICT: "{invoices}: the payer name and the invoices do not agree",
     ReasonCode.REFERENCE_NOT_EXACT: "{invoices}: the number in the note is only similar",
+    ReasonCode.REFERENCE_UNCLEAR: "{invoices}: the number in the note could be read another way",
+    ReasonCode.MATCH_FAILED: "This payment could not be checked; choose its invoices yourself",
     ReasonCode.NOT_NAMED: "The note does not give the exact numbers of {invoices}",
     ReasonCode.BELOW_THRESHOLD: "Its score is below the level needed to post by itself",
     ReasonCode.NO_INVOICE_NUMBER: "The note has no invoice number",
     ReasonCode.TOO_MANY_NAMED: "The note names too many invoices to check automatically",
     ReasonCode.MORE_THAN_ONE_ANSWER: "Another combination gives the same total",
     ReasonCode.SEARCH_INCOMPLETE: "The search stopped at its limit",
+    ReasonCode.ASKED_AGAIN: "Matched again at your request: nothing posts until you approve",
+    ReasonCode.CHOSEN_BY_HAND: "A person chose these invoices",
 }
 
 

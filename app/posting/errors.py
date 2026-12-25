@@ -8,6 +8,10 @@ class NotFoundError(PostingError):
     status_code = 404
 
 
+class InvalidChoiceError(PostingError):
+    status_code = 400
+
+
 class AlreadyPostedError(PostingError):
     pass
 

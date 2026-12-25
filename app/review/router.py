@@ -1,13 +1,14 @@
 from typing import Annotated, Literal
 
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, Query, Response
 from sqlalchemy.orm import Session
 
 from app.core.auth import User, current_user
 from app.core.database import get_session
 from app.posting.service import post
 from app.review import views
-from app.review.run_service import RunSummary, run_matching
+from app.review.manual_service import Choice, choose
+from app.review.run_service import RunSummary, rematch, run_matching
 from app.review.suggestion_service import reject
 
 # Every route here needs a signed-in user.
@@ -21,17 +22,36 @@ def me(user: User) -> dict[str, str]:
 
 
 @router.post("/matching/run")
-def run(session: Db) -> RunSummary:
-    return run_matching(session)
+def run(user: User, session: Db) -> RunSummary:
+    return run_matching(session, user)
 
 
 @router.get("/payments")
 def payments(
     session: Db,
+    response: Response,
     status: Literal["UNMATCHED", "REVIEW", "POSTED"] | None = None,
     limit: Annotated[int, Query(ge=1, le=500)] = 200,
+    offset: Annotated[int, Query(ge=0)] = 0,
 ) -> list[views.PaymentView]:
-    return views.list_payments(session, status, limit)
+    page, total = views.list_payments(session, status, limit, offset)
+    response.headers["X-Total-Count"] = str(total)
+    return page
+
+
+@router.post("/payments/{payment_id}/rematch")
+def match_again(payment_id: int, user: User, session: Db) -> dict[str, str]:
+    return {"outcome": rematch(session, payment_id, user).value}
+
+
+@router.post("/payments/{payment_id}/choose")
+def choose_invoices(payment_id: int, choice: Choice, user: User, session: Db) -> dict[str, int]:
+    return {"posting_id": choose(session, payment_id, choice.lines, user)}
+
+
+@router.get("/invoices/open")
+def invoices_still_owed(session: Db) -> list[views.OpenInvoiceView]:
+    return views.open_invoices(session)
 
 
 @router.get("/payments/{payment_id}/decision")

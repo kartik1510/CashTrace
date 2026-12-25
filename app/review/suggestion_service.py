@@ -3,6 +3,7 @@ from sqlalchemy.orm import Session
 from sqlalchemy.orm.exc import StaleDataError
 
 from app.core.audit import record
+from app.core.locks import ledger_lock
 from app.posting.errors import AlreadyPostedError, ConflictError, NotFoundError
 from app.review.models import MatchSuggestion
 
@@ -10,6 +11,7 @@ from app.review.models import MatchSuggestion
 def reject(session: Session, suggestion_id: int, user: str) -> None:
     try:
         with session.begin():
+            ledger_lock(session)
             suggestion = session.get(MatchSuggestion, suggestion_id, with_for_update=True)
             if suggestion is None:
                 raise NotFoundError("no such suggestion")

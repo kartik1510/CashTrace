@@ -8,6 +8,7 @@ from sqlalchemy.orm import Session
 from sqlalchemy.orm.exc import StaleDataError
 
 from app.core.audit import record
+from app.core.locks import ledger_lock
 from app.core.money import ZERO
 from app.invoices.models import Invoice
 from app.payments.models import BankTransaction
@@ -123,6 +124,7 @@ def apply_suggestion(session: Session, suggestion_id: int, posted_by: str) -> in
 def post(session: Session, suggestion_id: int, posted_by: str) -> int:
     try:
         with session.begin():
+            ledger_lock(session)
             posting_id = apply_suggestion(session, suggestion_id, posted_by)
     except (StaleDataError, IntegrityError) as error:
         raise ConflictError("someone else changed this at the same moment") from error
@@ -171,6 +173,7 @@ def _reverse(session: Session, posting_id: int, reversed_by: str) -> int:
 def reverse(session: Session, posting_id: int, reversed_by: str) -> int:
     try:
         with session.begin():
+            ledger_lock(session)
             return _reverse(session, posting_id, reversed_by)
     except (StaleDataError, IntegrityError) as error:
         raise ConflictError("someone else changed this at the same moment") from error

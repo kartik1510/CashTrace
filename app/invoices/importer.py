@@ -9,6 +9,7 @@ from sqlalchemy.orm import Session
 from app.core.csv_import import CsvImportError, parse_amount, parse_date, read_rows, required
 from app.core.results import ImportResult
 from app.invoices.models import Customer, Invoice
+from app.matching.payer_name import normalise
 from app.payments.batches import start_batch
 from app.rules.models import TdsRule
 
@@ -39,12 +40,13 @@ def _tds_rule_id(rules: list[TdsRule], code: str, on: date, line: int) -> int | 
 
 
 def _customer_id(session: Session, known: dict[str, int], name: str) -> int:
-    if name not in known:
+    same = normalise(name) or name  # "ASHA TRADERS PVT LTD" is Asha Traders
+    if same not in known:
         customer = Customer(name=name)
         session.add(customer)
         session.flush()
-        known[name] = customer.id
-    return known[name]
+        known[same] = customer.id
+    return known[same]
 
 
 def import_invoices(
@@ -55,7 +57,7 @@ def import_invoices(
         batch_id, is_new = start_batch(session, "INVOICES", file_name, content, actor)
         if not is_new:
             return ImportResult(batch_id, 0, len(rows))
-        customers = {c.name: c.id for c in session.scalars(select(Customer))}
+        customers = {normalise(c.name) or c.name: c.id for c in session.scalars(select(Customer))}
         rules = list(session.scalars(select(TdsRule)))
         added = skipped = 0
         for line, row in rows:

@@ -8,12 +8,14 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.invoices.models import Customer, Invoice
+from app.matching.pay_options import tds_due
 from app.matching.types import ReasonCode
 from app.payments.models import BankTransaction
 from app.posting.errors import NotFoundError
 from app.posting.models import Posting
 from app.review.models import MatchDecision, MatchLine, MatchRejection, MatchSuggestion
 from app.review.reason_text import describe
+from app.review.snapshot import load_snapshot
 
 
 class PaymentView(BaseModel):
@@ -23,6 +25,14 @@ class PaymentView(BaseModel):
     narration: str
     bank_ref: str
     status: str
+
+
+class OpenInvoiceView(BaseModel):
+    number: str
+    customer: str
+    invoice_date: date
+    owed: Decimal
+    tds: Decimal
 
 
 class LineView(BaseModel):
@@ -68,11 +78,37 @@ def payment_view(row: BankTransaction) -> PaymentView:
     )
 
 
-def list_payments(session: Session, status: str | None, limit: int) -> list[PaymentView]:
-    query = select(BankTransaction).order_by(BankTransaction.value_date, BankTransaction.id)
-    if status:
-        query = query.where(BankTransaction.status == status)
-    return [payment_view(row) for row in session.scalars(query.limit(limit))]
+def list_payments(
+    session: Session, status: str | None, limit: int, offset: int
+) -> tuple[list[PaymentView], int]:
+    """One page of payments, oldest first, and how many there are in all."""
+    wanted = [BankTransaction.status == status] if status else []
+    total = session.scalar(select(func.count()).select_from(BankTransaction).where(*wanted))
+    rows = session.scalars(
+        select(BankTransaction)
+        .where(*wanted)
+        .order_by(BankTransaction.value_date, BankTransaction.id)
+        .limit(limit)
+        .offset(offset)
+    )
+    return [payment_view(row) for row in rows], total
+
+
+def open_invoices(session: Session) -> list[OpenInvoiceView]:
+    """Everything still owed, for a person choosing by hand."""
+    snapshot = load_snapshot(session)
+    names = {customer.customer_id: customer.name for customer in snapshot.customers}
+    return [
+        OpenInvoiceView(
+            number=invoice.number,
+            customer=names[invoice.customer_id],
+            invoice_date=invoice.invoice_date,
+            owed=invoice.outstanding,
+            tds=tds_due(invoice),
+        )
+        for invoice in snapshot.invoices
+        if invoice.outstanding > 0
+    ]
 
 
 def _suggestions(session: Session, decision_id: int) -> list[SuggestionView]:
