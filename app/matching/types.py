@@ -67,14 +67,23 @@ class RuleSettings:
     max_per_answer: int
     window_days: int
     step_budget: int
+    # A fee is also capped as a share of the invoice, or it could be most of a small one.
+    # It has a default so that rule versions saved before it can still be read.
+    bank_charge_max_percent: Decimal = Decimal("2")
 
     @classmethod
     def from_dict(cls, data: Mapping[str, Any]) -> "RuleSettings":
-        return cls(**{
-            field.name: money(data[field.name]) if field.name in MONEY_SETTINGS
-            else int(data[field.name])
-            for field in fields(cls)
-        })
+        values: dict[str, Any] = {}
+        for field in fields(cls):
+            if field.name not in data:
+                continue  # the constructor rejects a missing field that has no default
+            if field.name in MONEY_SETTINGS:
+                values[field.name] = money(data[field.name])
+            elif field.name == "bank_charge_max_percent":
+                values[field.name] = Decimal(str(data[field.name]))
+            else:
+                values[field.name] = int(data[field.name])
+        return cls(**values)
 
 
 class PayMode(StrEnum):

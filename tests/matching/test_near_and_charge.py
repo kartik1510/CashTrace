@@ -68,3 +68,14 @@ def test_the_charge_limit_is_a_setting():
 def test_no_charge_is_assumed_across_two_invoices():
     two = [A, invoice(4, "INV-1050", "1000")]
     assert run("24565", "INV-1042 INV-1050", two).outcome == Outcome.REVIEW
+
+
+def test_a_charge_can_never_be_most_of_a_small_invoice():
+    small = invoice(5, "INV-3001", "50")
+    assert run("1", "INV-3001", [small]).outcome == Outcome.REVIEW
+
+
+def test_a_charge_is_also_limited_to_a_share_of_the_invoice():
+    bill = invoice(5, "INV-3001", "1000")
+    assert run("970", "INV-3001", [bill]).outcome == Outcome.REVIEW  # 3 percent
+    assert run("985", "INV-3001", [bill]).outcome == Outcome.AUTO  # 1.5 percent

@@ -69,7 +69,9 @@ def _bank_charge_answers(
     answers = []
     for option in pay_options(invoice):
         short_by = option.cash - payment.amount
-        if allowed_difference(1, settings) < short_by <= settings.bank_charge_limit:
+        largest_fee = min(
+            settings.bank_charge_limit, option.cash * settings.bank_charge_max_percent / 100)
+        if allowed_difference(1, settings) < short_by <= largest_fee:
             lines = (replace(option, cash=option.cash - short_by, charge=short_by),)
             answers.append(Answer(lines, reference_score(lines, reference_points, settings)))
     return answers
