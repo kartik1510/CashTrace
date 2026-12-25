@@ -3,7 +3,8 @@
 import re
 from collections.abc import Sequence
 
-from app.matching.types import OpenInvoice
+from app.matching.payer_name import normalise
+from app.matching.types import CustomerName, OpenInvoice
 
 
 def mentioned(narration: str, invoices: Sequence[OpenInvoice]) -> tuple[OpenInvoice, ...]:
@@ -28,12 +29,17 @@ def mentioned(narration: str, invoices: Sequence[OpenInvoice]) -> tuple[OpenInvo
 
 # A shorter or all-digit "number" is too easily a date, a phone number or a bank reference.
 SHORTEST_CLEAR = 4
-# Characters that can tie a suffix on: INV-104-A, INV-104/2026, INV-104.2
+# Characters that can tie a piece on: INV-104-A, INV-104/2026, INV-104.2
 JOINERS = r"[-/_.]+"
-# The only joined pieces we know are the bank's: transfer words, IFSC codes, reference numbers.
-BANK_PIECE = re.compile(
+# The only joined pieces we trust are the bank's. In front of a number: transfer words, IFSC
+# codes and reference numbers. Behind it: reference numbers only, since INV-104-CR could be a
+# credit note.
+BANK_PREFIX = re.compile(
     r"NEFT|RTGS|IMPS|UPI|CR|DR|TRF|TRANSFER|PAYMENT|[A-Z]{4}0[A-Z0-9]{6}|(?:REF|UTR)[0-9]+"
 )
+BANK_SUFFIX = re.compile(r"(?:REF|UTR)[0-9]+")
+# A shorter word from a customer's name, like the "A" in "A & B", says nothing.
+SHORTEST_NAME_WORD = 4
 
 
 def _is_distinctive(number: str) -> bool:
@@ -45,15 +51,28 @@ def _whole(number: str) -> str:
     return rf"(?<![A-Z0-9]){re.escape(number)}(?![A-Z0-9])"
 
 
-def _stands_alone(text: str, start: int, end: int, name_words: set[str]) -> bool:
-    """False when anything unknown is joined to the front or the back."""
-    before = re.search(rf"([A-Z0-9]+){JOINERS}$", text[:start])
-    after = re.match(rf"{JOINERS}([A-Z0-9]+)", text[end:])
-    return all(
-        BANK_PIECE.fullmatch(joined.group(1)) or joined.group(1) in name_words
-        for joined in (before, after)
-        if joined
+def _joined_pieces(text: str, pattern: str) -> list[str]:
+    run = re.search(pattern, text)
+    return re.findall(r"[A-Z0-9]+", run.group()) if run else []
+
+
+def _stands_alone(text: str, start: int, end: int, owner_words: set[str]) -> bool:
+    """False when anything unknown is joined anywhere in front of the number or behind it."""
+    before = _joined_pieces(text[:start], rf"(?:[A-Z0-9]+{JOINERS})+$")
+    after = _joined_pieces(text[end:], rf"^(?:{JOINERS}[A-Z0-9]+)+")
+    return all(BANK_PREFIX.fullmatch(p) or p in owner_words for p in before) and all(
+        BANK_SUFFIX.fullmatch(p) for p in after
     )
+
+
+def _owner_words(customer_id: int, customers: Sequence[CustomerName]) -> set[str]:
+    return {
+        word
+        for customer in customers
+        if customer.customer_id == customer_id
+        for word in normalise(customer.name).split()
+        if word.isalpha() and len(word) >= SHORTEST_NAME_WORD
+    }
 
 
 def _blank(text: str, numbers: list[str]) -> str:
@@ -64,7 +83,7 @@ def _blank(text: str, numbers: list[str]) -> str:
 
 
 def clearly_named(
-    narration: str, invoices: Sequence[OpenInvoice], name_words: set[str]
+    narration: str, invoices: Sequence[OpenInvoice], customers: Sequence[CustomerName]
 ) -> set[int]:
     """The mentioned invoices whose number cannot sensibly be read as anything else."""
     text = narration.upper()
@@ -75,8 +94,9 @@ def clearly_named(
         if not _is_distinctive(number):
             continue
         rest = _blank(text, [i.number.upper() for i in named if i.id != invoice.id])
+        words = _owner_words(invoice.customer_id, customers)
         # Every time it appears it must be clean: one doubtful mention is enough to ask.
         found = list(re.finditer(_whole(number), rest))
-        if found and all(_stands_alone(rest, m.start(), m.end(), name_words) for m in found):
+        if found and all(_stands_alone(rest, m.start(), m.end(), words) for m in found):
             clear.add(invoice.id)
     return clear

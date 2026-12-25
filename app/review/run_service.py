@@ -67,7 +67,9 @@ def _latest(session: Session) -> tuple[int, int, int]:
 
 
 def _read(session: Session) -> _Held:
-    return _Held(load_snapshot(session), *_latest(session))
+    # Marks first: a change that slips in between then causes a reload, never a miss.
+    marks = _latest(session)
+    return _Held(load_snapshot(session), *marks)
 
 
 def store_decision(
@@ -199,6 +201,7 @@ def _match_waiting(
 
 def run_matching(session: Session, user: str = "SYSTEM") -> RunSummary:
     with session.begin():
+        ledger_lock(session)
         waiting = session.scalars(
             select(BankTransaction.id)
             .where(BankTransaction.status == "UNMATCHED")

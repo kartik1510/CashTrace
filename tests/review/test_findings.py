@@ -319,3 +319,42 @@ def test_a_run_notices_a_customer_added_while_it_is_running(monkeypatch):
 
     monkeypatch.setattr(run_service, "_match_in_transaction", add_a_closer_name_after_the_first)
     assert client.post("/matching/run").json() == {"auto": 1, "review": 1, "unmatched": 0}
+
+
+# Only the bank's words and the owner's own name may sit next to a number.
+@pytest.mark.parametrize(
+    "note",
+    [
+        "PAID INV-104-A",  # "A" is a word of another customer, A & B Traders
+        "PAID INV-104-2",  # "2" is a word of another customer, Studio 2
+        "PAID INV-104-CR",  # a credit note, not the invoice
+        "PAID INV-104-CR-2",
+        "PAID INV-104-NEFT-2",  # the whole joined run counts, not only the next piece
+        "PAID INV-104-ASHA",  # the owner's name is a prefix in bank notes, never a suffix
+    ],
+)
+def test_nothing_else_may_be_joined_to_a_number(note):
+    from app.matching.types import CustomerName, Snapshot
+
+    customers = (
+        CustomerName(1, "Asha Traders"),
+        CustomerName(3, "A & B Traders"),
+        CustomerName(4, "Studio 2"),
+    )
+    held = Snapshot((invoice(1, "INV-104", "1180"),), customers)
+    assert decide(payment("1180", note), held, SETTINGS).outcome == Outcome.REVIEW
+
+
+def test_the_first_read_of_a_run_is_locked_and_marks_come_first(monkeypatch):
+    from app.review import run_service
+
+    order = []
+    for name in ("ledger_lock", "_latest", "load_snapshot"):
+        real = getattr(run_service, name)
+        monkeypatch.setattr(run_service, name, lambda s, n=name, f=real: order.append(n) or f(s))
+    client = signed_in()
+    invoices(client, "Asha,INV-1001,2026-11-01,100.00,18.00,118.00,")
+    statement(client, "001,2026-12-01,O1,X,1.00,0.00")
+    order.clear()
+    client.post("/matching/run")
+    assert order[:3] == ["ledger_lock", "_latest", "load_snapshot"]
