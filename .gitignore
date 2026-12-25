@@ -9,3 +9,5 @@ coverage.xml
 node_modules/
 .scannerwork/
 .claude/
+# Private working notes: never published.
+docs/

@@ -89,7 +89,6 @@ On the review screen: **Add invoices** (`demo/invoices.csv`), **Add bank stateme
 | `app/rules` | Rule settings and TDS rates |
 | `app/web` | The review screen: plain HTML, CSS and JavaScript |
 | `tests` | One folder per feature, plus `ledger_rules` (random sequences of actions) |
-| `docs` | Design report and build plan |
 
 ## Limits
 
@@ -97,5 +96,6 @@ On the review screen: **Add invoices** (`demo/invoices.csv`), **Add bank stateme
 - Rupees only. No connection to a real bank. Use made-up data.
 - A payment that gives only a customer name takes about half a second to search.
 - Not built yet: the email reader, name aliases, the accuracy measurement and Rule Replay.
-- A few small gaps are listed at the end of `docs/CashTrace build plan.md`.
+- The "closest total" hint can show a worse miss than the nearest one.
+- Two identical uploads at the same instant give one of them an error.
 - Sign-in is a shared secret per user, meant for your own computer, not the internet.
