@@ -61,15 +61,18 @@ async function api(path, { method = "GET", body, json = false } = {}) {
 }
 
 // Runs one action: button locked while it works, result or problem shown, screen reloaded.
-async function act(button, work) {
+// Nothing waits for it, so it returns nothing and deals with every failure itself.
+function act(button, work) {
+  const failed = (error) => say(error.message, true);
   button.disabled = true;
-  try {
-    say(await work());
-  } catch (error) {
-    say(error.message, true);
-  }
-  button.disabled = false;
-  if (state.token) await refresh().catch((error) => say(error.message, true));
+  work()
+    .then((result) => say(result))
+    .catch(failed)
+    .then(() => {
+      button.disabled = false;
+      return state.token ? refresh() : null;
+    })
+    .catch(failed);
 }
 
 async function refresh() {
