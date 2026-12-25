@@ -4,6 +4,7 @@ from collections.abc import Sequence
 
 from app.matching.combination_rule import CombinationRule
 from app.matching.named_rule import NamedInvoiceRule
+from app.matching.near_rule import NearReferenceRule
 from app.matching.payer_name import points_elsewhere
 from app.matching.references import mentioned
 from app.matching.types import (
@@ -19,7 +20,9 @@ from app.matching.types import (
 )
 
 # Order matters: the search runs only when the rules before it found nothing.
-DEFAULT_RULES: tuple[MatchRule, ...] = (NamedInvoiceRule(), CombinationRule())
+DEFAULT_RULES: tuple[MatchRule, ...] = (
+    NamedInvoiceRule(), NearReferenceRule(), CombinationRule()
+)
 
 
 def _blockers(

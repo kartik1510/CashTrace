@@ -48,8 +48,8 @@ def reference_score(
     )
 
 
-def _split_usable(
-    named: tuple[OpenInvoice, ...], payment: Payment
+def split_usable(
+    named: list[OpenInvoice] | tuple[OpenInvoice, ...], payment: Payment
 ) -> tuple[list[OpenInvoice], list[Rejection]]:
     usable, rejections = [], []
     for invoice in named:
@@ -62,6 +62,40 @@ def _split_usable(
     return usable, rejections
 
 
+def _bank_charge_answers(
+    invoice: OpenInvoice, payment: Payment, settings: RuleSettings, reference_points: int
+) -> list[Answer]:
+    """One invoice, short by a little more than rounding: the bank kept a fee."""
+    answers = []
+    for option in pay_options(invoice):
+        short_by = option.cash - payment.amount
+        if allowed_difference(1, settings) < short_by <= settings.bank_charge_limit:
+            lines = (replace(option, cash=option.cash - short_by, charge=short_by),)
+            answers.append(Answer(lines, reference_score(lines, reference_points, settings)))
+    return answers
+
+
+def fit_invoices(
+    invoices: list[OpenInvoice], payment: Payment, settings: RuleSettings, reference_points: int
+) -> tuple[list[Answer], Decimal | None]:
+    """Ways these invoices, all of them, explain the payment; and the closest miss."""
+    answers: list[Answer] = []
+    closest_gap: Decimal | None = None
+    allowed = allowed_difference(len(invoices), settings)
+    for choice in product(*(pay_options(invoice) for invoice in invoices)):
+        gap = sum((line.cash for line in choice), ZERO) - payment.amount
+        if abs(gap) <= allowed:
+            lines = with_rounding(choice, gap)
+            answers.append(Answer(lines, reference_score(lines, reference_points, settings)))
+            if len(answers) >= MAX_ANSWERS:
+                break
+        elif closest_gap is None or abs(gap) < abs(closest_gap):
+            closest_gap = gap
+    if not answers and len(invoices) == 1:
+        answers = _bank_charge_answers(invoices[0], payment, settings, reference_points)
+    return answers, closest_gap
+
+
 class NamedInvoiceRule:
     def apply(self, payment: Payment, snapshot: Snapshot, settings: RuleSettings) -> RuleResult:
         named = mentioned(payment.narration, snapshot.invoices)
@@ -70,23 +104,11 @@ class NamedInvoiceRule:
         if len(named) > settings.max_named_invoices:
             ids = tuple(invoice.id for invoice in named)
             return RuleResult(rejections=(Rejection(ids, ReasonCode.TOO_MANY_NAMED),))
-        usable, rejections = _split_usable(named, payment)
+        usable, rejections = split_usable(named, payment)
         if not usable:
             return RuleResult(rejections=tuple(rejections))
-
-        answers: list[Answer] = []
-        closest_gap: Decimal | None = None
-        allowed = allowed_difference(len(usable), settings)
-        for choice in product(*(pay_options(invoice) for invoice in usable)):
-            gap = sum((line.cash for line in choice), ZERO) - payment.amount
-            if abs(gap) <= allowed:
-                lines = with_rounding(choice, gap)
-                score = reference_score(lines, settings.exact_reference_points, settings)
-                answers.append(Answer(lines, score))
-                if len(answers) >= MAX_ANSWERS:
-                    break
-            elif closest_gap is None or abs(gap) < abs(closest_gap):
-                closest_gap = gap
+        answers, closest_gap = fit_invoices(
+            usable, payment, settings, settings.exact_reference_points)
         if not answers:
             ids = tuple(invoice.id for invoice in usable)
             rejections.append(Rejection(ids, ReasonCode.AMOUNT_GAP, closest_gap))
