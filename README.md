@@ -54,8 +54,8 @@ flowchart TD
 ```
 
 The most important design choice: **the matcher cannot post anything.** It takes a payment and
-the open invoices and returns a decision. That keeps it easy to test, and every safety check sits
-in one place.
+the open invoices and returns a decision. That keeps it easy to test, and keeps the rules for
+posting by itself in one place.
 
 | Folder | Responsibility |
 |---|---|
