@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>CashTrace</title>
+  <link rel="icon" href="/static/icon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/static/app.css">
+  <script src="/static/app.js" defer></script>
+</head>
+<body>
+  <section id="sign-in" class="sign-in">
+    <form id="sign-in-form">
+      <h1>CashTrace</h1>
+      <p>See which invoices each payment has paid.</p>
+      <label for="token">Your sign-in token</label>
+      <input id="token" type="password" autocomplete="off" required>
+      <button type="submit" class="primary">Sign in</button>
+      <p id="sign-in-error" class="error" role="alert"></p>
+    </form>
+  </section>
+
+  <div id="app" hidden>
+    <header class="top">
+      <h1>CashTrace</h1>
+      <dl class="totals">
+        <div><dt>Received</dt><dd id="total-received"></dd></div>
+        <div><dt>Still owed to you</dt><dd id="total-owed"></dd></div>
+      </dl>
+      <div class="who">
+        <span id="user-name"></span>
+        <button type="button" id="sign-out" class="plain">Sign out</button>
+      </div>
+    </header>
+
+    <div class="toolbar">
+      <label class="file">Add invoices<input type="file" id="invoices-file" accept=".csv"></label>
+      <label class="file">Add bank statement<input type="file" id="statement-file" accept=".csv"></label>
+      <button type="button" id="run" class="primary">Match waiting payments</button>
+      <p id="message" role="status" aria-live="polite"></p>
+    </div>
+
+    <main class="desk">
+      <section class="queue" aria-label="Payments">
+        <nav class="filters" aria-label="Show payments">
+          <button type="button" data-status="REVIEW" aria-pressed="true">Needs you <span data-count="REVIEW"></span></button>
+          <button type="button" data-status="UNMATCHED" aria-pressed="false">Unmatched <span data-count="UNMATCHED"></span></button>
+          <button type="button" data-status="POSTED" aria-pressed="false">Posted <span data-count="POSTED"></span></button>
+          <button type="button" data-status="" aria-pressed="false">All</button>
+        </nav>
+        <ol id="payments"></ol>
+        <p id="queue-empty" class="empty" hidden></p>
+      </section>
+      <section class="sheet" id="sheet" aria-label="Selected payment"></section>
+    </main>
+  </div>
+</body>
+</html>

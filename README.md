@@ -45,6 +45,7 @@ Start the application:
 .\.venv\Scripts\python.exe -m uvicorn app.main:app
 ```
 
+- http://127.0.0.1:8000 is the review screen: sign in with your token
 - http://127.0.0.1:8000/docs lets you try every request (press **Authorize** and paste a token)
 - `Ctrl+C` stops it. `docker compose down` stops the database and keeps its data.
 
@@ -56,10 +57,19 @@ Start the application:
 
 The tests use their own database, `cashtrace_test`, and empty it.
 
-## Try it with the sample files
+## Try it with the demo files
 
-Upload `tests/data/invoices.csv` to `POST /imports/invoices`, then `tests/data/statement.csv`
-to `POST /imports/statements`, then call `POST /matching/run`.
+On the review screen: **Add invoices** (`demo/invoices.csv`), **Add bank statement**
+(`demo/statement.csv`), then **Match waiting payments**. The six payments show:
+
+| Payment | What happens |
+|---|---|
+| Rs 1,180 naming its invoice | Posts by itself |
+| Rs 11,765 on an Rs 11,800 invoice | Posts, with Rs 35 as a bank charge |
+| Rs 75,600, no invoice number | Two invoices found after TDS; waits for you |
+| Rs 5,800, `SRV055` instead of `SRV-55` | Suggestion only |
+| Rs 22,600 across two equal invoices | Two answers; you choose |
+| Rs 500, unknown | Unmatched |
 
 ## Folders
 
@@ -71,6 +81,7 @@ to `POST /imports/statements`, then call `POST /matching/run`.
 | `app/posting` | Writes to the ledger and reverses; nothing is deleted |
 | `app/review` | Runs matching, records decisions, approve and reject |
 | `app/rules` | Rule settings and TDS rates |
+| `app/web` | The review screen: plain HTML, CSS and JavaScript |
 | `tests` | One folder per feature, plus `ledger_rules` (random sequences of actions) |
 | `docs` | Design report and build plan |
 

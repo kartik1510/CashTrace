@@ -12,11 +12,13 @@ from app.payments.router import router as payments_router
 from app.posting.errors import PostingError
 from app.posting.router import router as posting_router
 from app.review.router import router as review_router
+from app.web.router import router as web_router
 
 app = FastAPI(title="CashTrace")
 app.add_middleware(BodyLimit, max_bytes=MAX_BODY_BYTES)
 for router in (
-    health_router, invoices_router, payments_router, review_router, posting_router
+    web_router, health_router, invoices_router, payments_router, review_router,
+    posting_router,
 ):
     app.include_router(router)
 
