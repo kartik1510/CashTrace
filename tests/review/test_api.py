@@ -1,6 +1,6 @@
 import pytest
 
-from tests.support import data_file, query, signed_in
+from tests.support import query, signed_in
 
 INVOICE_HEADER = "customer,invoice_number,invoice_date,taxable_value,gst_amount,total,tds_code\n"
 STATEMENT_HEADER = "account_no,value_date,bank_ref,narration,credit,balance\n"

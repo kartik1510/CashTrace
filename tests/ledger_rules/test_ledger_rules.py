@@ -78,7 +78,9 @@ class LedgerMachine(RuleBasedStateMachine):
             self.line_number += 1
             full, after_tds = INVOICES[number]
             amount = {
-                "full": full, "after tds": after_tds, "short": "700.00",
+                "full": full,
+                "after tds": after_tds,
+                "short": "700.00",
                 "one of each": "80600.00",
             }[kind]
             note = f"NEFT {number}" + (" INV-1042" if add_second else "")

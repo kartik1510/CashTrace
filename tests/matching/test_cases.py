@@ -16,8 +16,13 @@ NUMBERS = {position: number for number, position in IDS.items()}
 def build(number, settled):
     spec = DATA["invoices"][number]
     return invoice(
-        IDS[number], number, spec["total"], taxable=spec["taxable"], rate=spec.get("rate"),
-        customer=spec["customer"], settled=settled.get(number, "0"),
+        IDS[number],
+        number,
+        spec["total"],
+        taxable=spec["taxable"],
+        rate=spec.get("rate"),
+        customer=spec["customer"],
+        settled=settled.get(number, "0"),
     )
 
 

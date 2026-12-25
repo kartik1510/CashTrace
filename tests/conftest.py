@@ -14,12 +14,12 @@ os.environ["DATABASE_URL"] = TEST_DATABASE_URL
 os.environ["CASHTRACE_USERS"] = "meera:test-token-meera,ravi:test-token-ravi"
 
 import pytest  # noqa: E402
-from alembic import command  # noqa: E402
 from alembic.config import Config  # noqa: E402
 from sqlalchemy import create_engine, text  # noqa: E402
 from sqlalchemy.engine import make_url  # noqa: E402
 from sqlalchemy.orm import Session  # noqa: E402
 
+from alembic import command  # noqa: E402
 from app.core.database import engine  # noqa: E402
 from tests.support import ROOT, clean_database  # noqa: E402
 

@@ -40,7 +40,7 @@ def one_edit_apart(first: str, second: str) -> bool:
     if first == second or abs(len(first) - len(second)) > 1:
         return False
     short, long = sorted((first, second), key=len)
-    at = next((i for i, (a, b) in enumerate(zip(short, long)) if a != b), len(short))
+    at = next((i for i, (a, b) in enumerate(zip(short, long, strict=False)) if a != b), len(short))
     skip = 1 if len(short) == len(long) else 0
     return short[at + skip :] == long[at + 1 :]
 
@@ -69,12 +69,9 @@ class NearReferenceRule:
         exact = mentioned(payment.narration, snapshot.invoices)
         exact_ids = {invoice.id for invoice in exact}
         rewritten, one_off = near_invoices(payment.narration, snapshot.invoices, exact_ids)
-        if rewritten:
-            # The same numbers, written differently: they belong together with the exact ones.
-            groups = [list(exact) + rewritten]
-        else:
-            # A wrong character could mean any of these, so try each on its own.
-            groups = [[invoice] for invoice in one_off]
+        # Numbers written differently are the same invoices, so they go together with the exact
+        # ones. A wrong character could mean any of several, so each of those is tried alone.
+        groups = [list(exact) + rewritten] if rewritten else [[invoice] for invoice in one_off]
 
         answers: list[Answer] = []
         for group in groups:

@@ -11,15 +11,14 @@ from app.matching.types import (
     Answer,
     AnswerLine,
     OpenInvoice,
-    PayMode,
     Payment,
+    PayMode,
     ReasonCode,
     Rejection,
     RuleResult,
     RuleSettings,
     Snapshot,
 )
-
 
 # How many different answers are kept. More than one already means a person decides.
 MAX_ANSWERS = 5
@@ -36,7 +35,7 @@ def with_rounding(lines: tuple[AnswerLine, ...], short_by: Decimal) -> tuple[Ans
     largest = max(range(len(lines)), key=lambda i: lines[i].cash)
     line = lines[largest]
     rounded = replace(line, cash=line.cash - short_by, rounding=short_by)
-    return lines[:largest] + (rounded,) + lines[largest + 1 :]
+    return (*lines[:largest], rounded, *lines[largest + 1 :])
 
 
 def reference_score(
@@ -70,7 +69,8 @@ def _bank_charge_answers(
     for option in pay_options(invoice):
         short_by = option.cash - payment.amount
         largest_fee = min(
-            settings.bank_charge_limit, option.cash * settings.bank_charge_max_percent / 100)
+            settings.bank_charge_limit, option.cash * settings.bank_charge_max_percent / 100
+        )
         if allowed_difference(1, settings) < short_by <= largest_fee:
             lines = (replace(option, cash=option.cash - short_by, charge=short_by),)
             answers.append(Answer(lines, reference_score(lines, reference_points, settings)))
@@ -110,7 +110,8 @@ class NamedInvoiceRule:
         if not usable:
             return RuleResult(rejections=tuple(rejections))
         answers, closest_gap = fit_invoices(
-            usable, payment, settings, settings.exact_reference_points)
+            usable, payment, settings, settings.exact_reference_points
+        )
         if not answers:
             ids = tuple(invoice.id for invoice in usable)
             rejections.append(Rejection(ids, ReasonCode.AMOUNT_GAP, closest_gap))

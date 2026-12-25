@@ -10,7 +10,9 @@ def test_one_active_ruleset_is_seeded(db):
 
 
 def test_settled_amount_cannot_exceed_total(db):
-    customer_id = db.scalar(text("INSERT INTO customer (name) VALUES ('Asha Traders') RETURNING id"))
+    customer_id = db.scalar(
+        text("INSERT INTO customer (name) VALUES ('Asha Traders') RETURNING id")
+    )
     with pytest.raises(IntegrityError):
         db.execute(
             text(

@@ -10,8 +10,17 @@ from app.main import app
 
 ROOT = Path(__file__).resolve().parent.parent
 DATA_TABLES = (
-    "ledger_entry", "posting", "match_rejection", "match_line", "match_suggestion",
-    "match_decision", "bank_transaction", "invoice", "import_batch", "customer", "audit_log",
+    "ledger_entry",
+    "posting",
+    "match_rejection",
+    "match_line",
+    "match_suggestion",
+    "match_decision",
+    "bank_transaction",
+    "invoice",
+    "import_batch",
+    "customer",
+    "audit_log",
 )
 
 

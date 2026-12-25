@@ -37,7 +37,8 @@ def test_an_oversized_body_without_a_declared_length_is_refused():
             yield b"x" * 65536
 
     response = signed_in().post(
-        "/imports/invoices", content=chunks(),
+        "/imports/invoices",
+        content=chunks(),
         headers={"Content-Type": "multipart/form-data; boundary=B"},
     )
     assert response.status_code == 413

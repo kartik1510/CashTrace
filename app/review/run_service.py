@@ -29,26 +29,42 @@ def store_decision(
 ) -> list[int]:
     """Save the decision and return the suggestion ids, best first."""
     row = MatchDecision(
-        bank_transaction_id=payment_id, ruleset_id=ruleset_id,
-        outcome=decision.outcome.value, search_complete=decision.search_complete,
+        bank_transaction_id=payment_id,
+        ruleset_id=ruleset_id,
+        outcome=decision.outcome.value,
+        search_complete=decision.search_complete,
     )
     session.add(row)
     session.flush()
     suggestion_ids = []
     for rank, answer in enumerate(decision.answers, start=1):
         suggestion = MatchSuggestion(
-            decision_id=row.id, rank=rank, score=answer.score, source=source)
+            decision_id=row.id, rank=rank, score=answer.score, source=source
+        )
         session.add(suggestion)
         session.flush()
         suggestion_ids.append(suggestion.id)
         for line in answer.lines:
-            session.add(MatchLine(
-                suggestion_id=suggestion.id, invoice_id=line.invoice_id, pay_mode=line.mode.value,
-                cash=line.cash, tds=line.tds, charge=line.charge, rounding=line.rounding))
+            session.add(
+                MatchLine(
+                    suggestion_id=suggestion.id,
+                    invoice_id=line.invoice_id,
+                    pay_mode=line.mode.value,
+                    cash=line.cash,
+                    tds=line.tds,
+                    charge=line.charge,
+                    rounding=line.rounding,
+                )
+            )
     for rejection in decision.rejections[:MAX_REJECTIONS]:
-        session.add(MatchRejection(
-            decision_id=row.id, invoice_ids=list(rejection.invoice_ids),
-            reason_code=rejection.reason.value, gap=rejection.gap))
+        session.add(
+            MatchRejection(
+                decision_id=row.id,
+                invoice_ids=list(rejection.invoice_ids),
+                reason_code=rejection.reason.value,
+                gap=rejection.gap,
+            )
+        )
     session.flush()
     return suggestion_ids
 

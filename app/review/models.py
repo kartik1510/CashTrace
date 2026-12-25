@@ -1,4 +1,5 @@
 from decimal import Decimal
+from typing import ClassVar
 
 from sqlalchemy import BigInteger, FetchedValue, ForeignKey, Numeric
 from sqlalchemy.dialects.postgresql import ARRAY
@@ -29,7 +30,7 @@ class MatchSuggestion(Base):
     status: Mapped[str] = mapped_column(default="PENDING")
     version: Mapped[int] = mapped_column()
 
-    __mapper_args__ = {"version_id_col": version}
+    __mapper_args__: ClassVar = {"version_id_col": version}
 
 
 class MatchLine(Base):

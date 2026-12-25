@@ -16,9 +16,14 @@ def load_snapshot(session: Session) -> Snapshot:
     )
     invoices = tuple(
         OpenInvoice(
-            id=invoice.id, number=invoice.number, customer_id=invoice.customer_id,
-            invoice_date=invoice.invoice_date, taxable_value=invoice.taxable_value,
-            total=invoice.total, amount_settled=invoice.amount_settled, tds_rate_percent=rate,
+            id=invoice.id,
+            number=invoice.number,
+            customer_id=invoice.customer_id,
+            invoice_date=invoice.invoice_date,
+            taxable_value=invoice.taxable_value,
+            total=invoice.total,
+            amount_settled=invoice.amount_settled,
+            tds_rate_percent=rate,
         )
         for invoice, rate in rows
     )

@@ -59,8 +59,12 @@ class Summary(BaseModel):
 
 def payment_view(row: BankTransaction) -> PaymentView:
     return PaymentView(
-        id=row.id, value_date=row.value_date, amount=row.amount, narration=row.narration,
-        bank_ref=row.line_key[:40], status=row.status,
+        id=row.id,
+        value_date=row.value_date,
+        amount=row.amount,
+        narration=row.narration,
+        bank_ref=row.line_key[:40],
+        status=row.status,
     )
 
 
@@ -87,14 +91,25 @@ def _suggestions(session: Session, decision_id: int) -> list[SuggestionView]:
         )
         lines = [
             LineView(
-                invoice_number=number, customer=customer, pay_mode=line.pay_mode, cash=line.cash,
-                tds=line.tds, charge=line.charge, rounding=line.rounding,
+                invoice_number=number,
+                customer=customer,
+                pay_mode=line.pay_mode,
+                cash=line.cash,
+                tds=line.tds,
+                charge=line.charge,
+                rounding=line.rounding,
             )
             for line, number, customer in rows
         ]
-        views.append(SuggestionView(
-            id=suggestion.id, score=suggestion.score, source=suggestion.source,
-            status=suggestion.status, lines=lines))
+        views.append(
+            SuggestionView(
+                id=suggestion.id,
+                score=suggestion.score,
+                source=suggestion.source,
+                status=suggestion.status,
+                lines=lines,
+            )
+        )
     return views
 
 
@@ -109,21 +124,30 @@ def decision_view(session: Session, payment_id: int) -> DecisionView:
         .order_by(MatchDecision.seq.desc())
         .limit(1)
     )
-    posting_id = session.scalar(select(Posting.id).where(
-        Posting.bank_transaction_id == payment_id, Posting.kind == "POST",
-        Posting.reversed_by_id.is_(None)))
+    posting_id = session.scalar(
+        select(Posting.id).where(
+            Posting.bank_transaction_id == payment_id,
+            Posting.kind == "POST",
+            Posting.reversed_by_id.is_(None),
+        )
+    )
     if decision is None:
         return DecisionView(
-            payment=payment_view(payment), outcome=None, suggestions=[], reasons=[],
-            posting_id=posting_id)
+            payment=payment_view(payment),
+            outcome=None,
+            suggestions=[],
+            reasons=[],
+            posting_id=posting_id,
+        )
     rejections = session.scalars(
         select(MatchRejection)
         .where(MatchRejection.decision_id == decision.id)
         .order_by(MatchRejection.id)
     ).all()
     wanted = {invoice_id for rejection in rejections for invoice_id in rejection.invoice_ids}
-    numbers = dict(session.execute(
-        select(Invoice.id, Invoice.number).where(Invoice.id.in_(wanted))).all())
+    numbers = dict(
+        session.execute(select(Invoice.id, Invoice.number).where(Invoice.id.in_(wanted))).all()
+    )
     return DecisionView(
         payment=payment_view(payment),
         outcome=decision.outcome,
@@ -137,10 +161,14 @@ def decision_view(session: Session, payment_id: int) -> DecisionView:
 
 def summary(session: Session) -> Summary:
     counts = {"POSTED": 0, "REVIEW": 0, "UNMATCHED": 0}
-    counts.update(session.execute(
-        select(BankTransaction.status, func.count()).group_by(BankTransaction.status)).all())
+    counts.update(
+        session.execute(
+            select(BankTransaction.status, func.count()).group_by(BankTransaction.status)
+        ).all()
+    )
     zero = Decimal("0.00")
     received = session.scalar(select(func.coalesce(func.sum(BankTransaction.amount), zero)))
     outstanding = session.scalar(
-        select(func.coalesce(func.sum(Invoice.total - Invoice.amount_settled), zero)))
+        select(func.coalesce(func.sum(Invoice.total - Invoice.amount_settled), zero))
+    )
     return Summary(payments=counts, received=received, outstanding=outstanding)

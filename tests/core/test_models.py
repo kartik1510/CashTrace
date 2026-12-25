@@ -15,8 +15,19 @@ from app.review.models import (
 from app.rules.models import Ruleset, TdsRule
 
 MODELS = (
-    TdsRule, Ruleset, Customer, Invoice, ImportBatch, BankTransaction, MatchDecision,
-    MatchSuggestion, MatchLine, MatchRejection, Posting, LedgerEntry, AuditLog,
+    TdsRule,
+    Ruleset,
+    Customer,
+    Invoice,
+    ImportBatch,
+    BankTransaction,
+    MatchDecision,
+    MatchSuggestion,
+    MatchLine,
+    MatchRejection,
+    Posting,
+    LedgerEntry,
+    AuditLog,
 )
 
 

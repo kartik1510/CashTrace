@@ -17,7 +17,11 @@ from app.web.router import router as web_router
 app = FastAPI(title="CashTrace")
 app.add_middleware(BodyLimit, max_bytes=MAX_BODY_BYTES)
 for router in (
-    web_router, health_router, invoices_router, payments_router, review_router,
+    web_router,
+    health_router,
+    invoices_router,
+    payments_router,
+    review_router,
     posting_router,
 ):
     app.include_router(router)

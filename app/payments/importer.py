@@ -45,8 +45,12 @@ def import_statement(
             inserted = session.scalar(
                 insert(BankTransaction)
                 .values(
-                    batch_id=batch_id, account_no=account, line_key=line_key,
-                    value_date=value_date, amount=amount, narration=narration,
+                    batch_id=batch_id,
+                    account_no=account,
+                    line_key=line_key,
+                    value_date=value_date,
+                    amount=amount,
+                    narration=narration,
                 )
                 .on_conflict_do_nothing(index_elements=["account_no", "line_key"])
                 .returning(BankTransaction.id)
@@ -61,6 +65,8 @@ def import_statement(
             )
             if (same.value_date, same.amount, same.narration) != (value_date, amount, narration):
                 # Silently dropping it would lose a payment.
-                raise CsvImportError(line, f"bank reference {line_key} was used for another payment")
+                raise CsvImportError(
+                    line, f"bank reference {line_key} was used for another payment"
+                )
             skipped += 1
         return ImportResult(batch_id, added, skipped)

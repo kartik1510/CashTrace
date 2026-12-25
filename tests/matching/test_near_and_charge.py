@@ -47,13 +47,19 @@ def test_small_shortfall_on_one_named_invoice_is_a_bank_charge():
     assert decision.outcome == Outcome.AUTO
     [line] = decision.answers[0].lines
     assert (line.cash, line.charge, decision.answers[0].score) == (
-        Decimal("23565.00"), Decimal("35.00"), 95)
+        Decimal("23565.00"),
+        Decimal("35.00"),
+        95,
+    )
 
 
 def test_bank_charge_after_tds():
     [line] = run("21575", "INV-1042").answers[0].lines
     assert (line.mode, line.tds, line.charge) == (
-        PayMode.AFTER_TDS, Decimal("2000.00"), Decimal("25.00"))
+        PayMode.AFTER_TDS,
+        Decimal("2000.00"),
+        Decimal("25.00"),
+    )
 
 
 def test_shortfall_above_the_limit_is_not_a_charge():

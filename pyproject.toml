@@ -1,0 +1,19 @@
+[tool.ruff]
+line-length = 100
+target-version = "py313"
+extend-exclude = ["alembic/script.py.mako", "*.md"]
+
+[tool.ruff.lint]
+# pycodestyle, pyflakes, import order, likely bugs, security, simpler code, complexity
+select = ["E", "W", "F", "I", "B", "S", "UP", "SIM", "C90", "PT", "RUF"]
+
+[tool.ruff.lint.mccabe]
+max-complexity = 10
+
+[tool.ruff.lint.per-file-ignores]
+# Tests assert, use made-up tokens, and build SQL from their own constants.
+"tests/**" = ["S101", "S105", "S106", "S311", "S608"]
+
+[tool.coverage.run]
+source = ["app"]
+branch = true

@@ -7,6 +7,7 @@ from sqlalchemy.orm import DeclarativeBase, Session
 
 from app.core.config import DATABASE_URL
 
+
 class Base(DeclarativeBase):
     """Parent of every table model."""
 

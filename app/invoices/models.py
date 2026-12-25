@@ -1,5 +1,6 @@
 from datetime import date
 from decimal import Decimal
+from typing import ClassVar
 
 from sqlalchemy import FetchedValue, ForeignKey, Numeric
 from sqlalchemy.orm import Mapped, mapped_column
@@ -30,4 +31,4 @@ class Invoice(Base):
     version: Mapped[int] = mapped_column()
 
     # Saving fails if someone else changed the row first.
-    __mapper_args__ = {"version_id_col": version}
+    __mapper_args__: ClassVar = {"version_id_col": version}

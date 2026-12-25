@@ -123,9 +123,19 @@ STATEMENTS = (
 )
 
 TABLES_IN_DROP_ORDER = (
-    "audit_log", "ledger_entry", "posting", "match_rejection", "match_line",
-    "match_suggestion", "match_decision", "bank_transaction", "import_batch",
-    "invoice", "ruleset", "tds_rule", "customer",
+    "audit_log",
+    "ledger_entry",
+    "posting",
+    "match_rejection",
+    "match_line",
+    "match_suggestion",
+    "match_decision",
+    "bank_transaction",
+    "import_batch",
+    "invoice",
+    "ruleset",
+    "tds_rule",
+    "customer",
 )
 
 

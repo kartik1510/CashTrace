@@ -49,7 +49,7 @@ def _selections(invoices: list[OpenInvoice], largest: int, budget: int) -> list[
     for invoice in invoices:
         options = [(paise(line.cash), line) for line in pay_options(invoice)]
         found += [
-            (total + value, count + 1, lines + (line,))
+            (total + value, count + 1, (*lines, line))
             for total, count, lines in found
             if count < largest
             for value, line in options
@@ -121,7 +121,10 @@ class _Join:
             for size, group, totals in self._partners(selection):
                 position = bisect_left(totals, need - self.allowed[size])
                 while position < len(totals) and totals[position] <= need + self.allowed[size]:
-                    yield selection[0] + totals[position] - target, selection[2] + group[position][2]
+                    yield (
+                        selection[0] + totals[position] - target,
+                        selection[2] + group[position][2],
+                    )
                     position += 1
 
     def closest(self, left: list[Selection], target: int) -> list[tuple[int, tuple[int, ...]]]:
@@ -158,7 +161,8 @@ class CombinationRule:
         try:
             left = _selections(candidates[:middle], settings.max_per_answer, settings.step_budget)
             right = _selections(
-                candidates[middle:], settings.max_per_answer, settings.step_budget - len(left))
+                candidates[middle:], settings.max_per_answer, settings.step_budget - len(left)
+            )
         except _OverBudget:
             rejections.append(Rejection((), ReasonCode.SEARCH_INCOMPLETE))
             return RuleResult((), tuple(rejections), search_complete=False)

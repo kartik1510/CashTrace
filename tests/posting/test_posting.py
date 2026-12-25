@@ -44,9 +44,10 @@ def test_run_posts_only_the_exact_payment():
     assert settled() == Decimal("1180.00")
     # The two-invoice payment arrived after TDS: cash and tax together close each one.
     assert settled("INV-1041") == Decimal("59000.00")
-    assert query(
-        "SELECT kind, sum(amount) FROM ledger_entry GROUP BY kind ORDER BY kind"
-    ) == [("CASH", Decimal("76780.00")), ("TDS", Decimal("7000.00"))]
+    assert query("SELECT kind, sum(amount) FROM ledger_entry GROUP BY kind ORDER BY kind") == [
+        ("CASH", Decimal("76780.00")),
+        ("TDS", Decimal("7000.00")),
+    ]
     assert status_of() == "POSTED"
     assert query("SELECT DISTINCT actor FROM audit_log WHERE action = 'POSTED'") == [("SYSTEM",)]
 
@@ -61,10 +62,12 @@ def test_posting_the_same_suggestion_again_is_refused():
 def test_database_refuses_two_live_postings():
     load_and_run()
     with engine.connect() as connection, pytest.raises(IntegrityError):
-        connection.execute(text(
-            "INSERT INTO posting (bank_transaction_id, ruleset_id, kind, source, posted_by)"
-            " SELECT bank_transaction_id, ruleset_id, 'POST', 'RULES', 'x' FROM posting LIMIT 1"
-        ))
+        connection.execute(
+            text(
+                "INSERT INTO posting (bank_transaction_id, ruleset_id, kind, source, posted_by)"
+                " SELECT bank_transaction_id, ruleset_id, 'POST', 'RULES', 'x' FROM posting LIMIT 1"
+            )
+        )
 
 
 def test_reversal_restores_invoice_and_keeps_history():

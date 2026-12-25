@@ -20,9 +20,7 @@ from app.matching.types import (
 )
 
 # Order matters: the search runs only when the rules before it found nothing.
-DEFAULT_RULES: tuple[MatchRule, ...] = (
-    NamedInvoiceRule(), NearReferenceRule(), CombinationRule()
-)
+DEFAULT_RULES: tuple[MatchRule, ...] = (NamedInvoiceRule(), NearReferenceRule(), CombinationRule())
 
 
 def _blockers(

@@ -62,10 +62,14 @@ def _two_waiting_payments():
     client.post("/imports/invoices", files={"file": ("i.csv", TWINS)})
     client.post("/imports/statements", files={"file": ("s.csv", TWO_PAYMENTS)})
     client.post("/matching/run")
-    return [row.id for row in query(
-        "SELECT s.id FROM match_suggestion s JOIN match_decision d ON d.id = s.decision_id"
-        " JOIN bank_transaction b ON b.id = d.bank_transaction_id"
-        " WHERE s.rank = 1 ORDER BY b.line_key")]
+    return [
+        row.id
+        for row in query(
+            "SELECT s.id FROM match_suggestion s JOIN match_decision d ON d.id = s.decision_id"
+            " JOIN bank_transaction b ON b.id = d.bank_transaction_id"
+            " WHERE s.rank = 1 ORDER BY b.line_key"
+        )
+    ]
 
 
 def test_two_people_approving_the_same_suggestion_at_once():

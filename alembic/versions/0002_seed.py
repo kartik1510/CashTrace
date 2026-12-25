@@ -6,8 +6,9 @@ Money in the settings is text, because a JSON number would be read back as a flo
 
 import json
 
-from alembic import op
 from sqlalchemy import text
+
+from alembic import op
 
 revision = "0002"
 down_revision = "0001"

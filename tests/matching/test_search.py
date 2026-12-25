@@ -25,7 +25,10 @@ def reasons(decision):
 def test_worked_example_without_numbers_waits_for_a_person():
     decision = run("75600")
     assert (decision.outcome, len(decision.answers), decision.answers[0].score) == (
-        Outcome.REVIEW, 1, 65)
+        Outcome.REVIEW,
+        1,
+        65,
+    )
     assert {line.mode for line in decision.answers[0].lines} == {PayMode.AFTER_TDS}
     assert ReasonCode.NOT_NAMED in reasons(decision)
 
@@ -45,7 +48,7 @@ def test_without_a_known_customer_there_is_no_search():
 def test_only_the_named_customers_invoices_are_searched():
     other = invoice(3, "INV-300", "75600", customer=2)
     decision = run("75600", invoices=(A, B, other))
-    assert [sorted(l.invoice_id for l in a.lines) for a in decision.answers] == [[1, 2]]
+    assert [sorted(line.invoice_id for line in a.lines) for a in decision.answers] == [[1, 2]]
 
 
 def test_old_and_later_invoices_are_left_out_with_a_reason():
@@ -57,8 +60,8 @@ def test_old_and_later_invoices_are_left_out_with_a_reason():
 
 
 def test_more_than_five_invoices_are_not_combined():
-    six = [invoice(n, f"S-{n}", str(100 + 2 ** n)) for n in range(6)]
-    total = str(sum(100 + 2 ** n for n in range(6)))
+    six = [invoice(n, f"S-{n}", str(100 + 2**n)) for n in range(6)]
+    total = str(sum(100 + 2**n for n in range(6)))
     assert run(total, invoices=six).answers == ()
 
 
@@ -79,7 +82,8 @@ def test_a_search_over_budget_is_marked_incomplete():
 def test_closest_totals_are_reported_when_nothing_fits():
     decision = run("75000")
     gaps = [r.gap for r in decision.rejections if r.reason == ReasonCode.CLOSEST_TOTAL]
-    assert gaps and min(abs(g) for g in gaps) == money("600")
+    assert gaps
+    assert min(abs(g) for g in gaps) == money("600")
 
 
 def _every_answer(target, invoices):
@@ -102,12 +106,19 @@ def test_search_agrees_with_an_exhaustive_check(monkeypatch):
         invoices = []
         for n in range(1, chance.randint(2, 8) + 1):
             taxable = chance.choice(values)
-            invoices.append(invoice(
-                n, f"R-{n}", str(taxable * 118 // 100), taxable=str(taxable),
-                rate=chance.choice(["10", None])))
+            invoices.append(
+                invoice(
+                    n,
+                    f"R-{n}",
+                    str(taxable * 118 // 100),
+                    taxable=str(taxable),
+                    rate=chance.choice(["10", None]),
+                )
+            )
         group = chance.sample(invoices, chance.randint(1, min(len(invoices), 6)))
         target = sum(chance.choice(pay_options(i)).cash for i in group)
         target += chance.choice([0, 0, -1, 2, 7])
         result = CombinationRule().apply(
-            payment(str(target), "ASHA TRADERS"), snapshot(*invoices), SETTINGS)
+            payment(str(target), "ASHA TRADERS"), snapshot(*invoices), SETTINGS
+        )
         assert {a.key for a in result.answers} == _every_answer(target, invoices), round_number
