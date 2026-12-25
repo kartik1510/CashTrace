@@ -19,10 +19,12 @@ from app.payments.models import BankTransaction
 COLUMNS = ("account_no", "value_date", "bank_ref", "narration", "credit", "balance")
 
 
-def import_statement(session: Session, file_name: str, content: bytes) -> ImportResult:
+def import_statement(
+    session: Session, file_name: str, content: bytes, actor: str = "SYSTEM"
+) -> ImportResult:
     rows = read_rows(content, COLUMNS)
     with session.begin():
-        batch_id, is_new = start_batch(session, "STATEMENT", file_name, content)
+        batch_id, is_new = start_batch(session, "STATEMENT", file_name, content, actor)
         if not is_new:
             return ImportResult(batch_id, 0, len(rows))
         added = skipped = 0
@@ -57,7 +59,7 @@ def import_statement(session: Session, file_name: str, content: bytes) -> Import
                     BankTransaction.account_no == account, BankTransaction.line_key == line_key
                 )
             )
-            if (same.value_date, same.amount) != (value_date, amount):
+            if (same.value_date, same.amount, same.narration) != (value_date, amount, narration):
                 # Silently dropping it would lose a payment.
                 raise CsvImportError(line, f"bank reference {line_key} was used for another payment")
             skipped += 1

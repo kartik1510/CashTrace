@@ -38,10 +38,12 @@ def _customer_id(session: Session, known: dict[str, int], name: str) -> int:
     return known[name]
 
 
-def import_invoices(session: Session, file_name: str, content: bytes) -> ImportResult:
+def import_invoices(
+    session: Session, file_name: str, content: bytes, actor: str = "SYSTEM"
+) -> ImportResult:
     rows = read_rows(content, COLUMNS)
     with session.begin():
-        batch_id, is_new = start_batch(session, "INVOICES", file_name, content)
+        batch_id, is_new = start_batch(session, "INVOICES", file_name, content, actor)
         if not is_new:
             return ImportResult(batch_id, 0, len(rows))
         customers = {c.name: c.id for c in session.scalars(select(Customer))}

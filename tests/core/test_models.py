@@ -2,11 +2,11 @@
 
 from sqlalchemy import select
 
+from app.core.audit import AuditLog
 from app.invoices.models import Customer, Invoice
 from app.payments.models import BankTransaction, ImportBatch
 from app.posting.models import LedgerEntry, Posting
 from app.review.models import (
-    AuditLog,
     MatchDecision,
     MatchLine,
     MatchRejection,

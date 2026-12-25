@@ -1,7 +1,6 @@
-from datetime import datetime
 from decimal import Decimal
 
-from sqlalchemy import BigInteger, FetchedValue, ForeignKey, Numeric, func
+from sqlalchemy import BigInteger, FetchedValue, ForeignKey, Numeric
 from sqlalchemy.dialects.postgresql import ARRAY
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -54,14 +53,3 @@ class MatchRejection(Base):
     invoice_ids: Mapped[list[int]] = mapped_column(ARRAY(BigInteger))
     reason_code: Mapped[str]
     gap: Mapped[Decimal | None] = mapped_column(Numeric(14, 2))
-
-
-class AuditLog(Base):
-    __tablename__ = "audit_log"
-
-    id: Mapped[int] = mapped_column(primary_key=True)
-    actor: Mapped[str]
-    action: Mapped[str]
-    entity: Mapped[str]
-    entity_id: Mapped[int] = mapped_column(BigInteger)
-    at: Mapped[datetime] = mapped_column(server_default=func.now())

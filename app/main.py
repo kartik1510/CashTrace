@@ -3,12 +3,15 @@
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
 
+from app.core.body_limit import BodyLimit
 from app.core.csv_import import CsvImportError
+from app.core.upload import MAX_BODY_BYTES
 from app.health.router import router as health_router
 from app.invoices.router import router as invoices_router
 from app.payments.router import router as payments_router
 
 app = FastAPI(title="CashTrace")
+app.add_middleware(BodyLimit, max_bytes=MAX_BODY_BYTES)
 for router in (health_router, invoices_router, payments_router):
     app.include_router(router)
 

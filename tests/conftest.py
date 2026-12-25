@@ -10,6 +10,8 @@ TEST_DATABASE_URL = os.getenv(
 )
 # This must happen before anything imports the application.
 os.environ["DATABASE_URL"] = TEST_DATABASE_URL
+# Made-up sign-ins that exist only in tests.
+os.environ["CASHTRACE_USERS"] = "meera:test-token-meera,ravi:test-token-ravi"
 
 import pytest  # noqa: E402
 from alembic import command  # noqa: E402

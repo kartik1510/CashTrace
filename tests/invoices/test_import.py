@@ -1,14 +1,12 @@
 from decimal import Decimal
 
 import pytest
-from fastapi.testclient import TestClient
 from sqlalchemy import text
 
 from app.core.csv_import import CsvImportError
 from app.core.money import money
 from app.invoices.importer import import_invoices
-from app.main import app
-from tests.support import data_file
+from tests.support import data_file, signed_in
 
 HEADER = "customer,invoice_number,invoice_date,taxable_value,gst_amount,total,tds_code\n"
 
@@ -61,7 +59,7 @@ def test_total_must_equal_value_plus_gst(db):
 
 
 def test_upload_answers_400_with_the_line_of_the_bad_row():
-    response = TestClient(app).post(
+    response = signed_in().post(
         "/imports/invoices", files={"file": ("bad.csv", HEADER + "Asha,INV-9,02-11-2026,1,0,1,\n")}
     )
     assert response.status_code == 400
