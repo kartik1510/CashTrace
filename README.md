@@ -4,6 +4,23 @@ Works out which invoices each bank payment has paid, even when the customer held
 (TDS) or paid several invoices at once. Sure matches are posted to a ledger; doubtful ones
 wait for a person, with the reason written out.
 
+## Screenshots
+
+All data shown is made up.
+
+**A payment with no invoice number.** Two invoices are found, both paid after TDS. The strip
+shows where every rupee went, and the list underneath says why it waits for a person.
+
+![A Rs 75,600 payment split across two invoices and the tax held back](screenshots/review-screen.jpg)
+
+**Two choices give the same total**, so a person decides.
+
+![A Rs 22,600 payment with two possible ways to apply it](screenshots/two-answers.jpg)
+
+**On a phone**
+
+<img src="screenshots/phone.jpg" alt="The same payment on a phone screen" width="320">
+
 ## Run it
 
 In PowerShell, from this folder. Start Docker Desktop first.
