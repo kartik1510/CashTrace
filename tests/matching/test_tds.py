@@ -108,3 +108,26 @@ def test_legal_suffixes_and_punctuation_do_not_hide_a_name():
     assert not points_elsewhere("NEFT/ASHA TRADERS/REF", 1, customers)
     assert points_elsewhere("NEFT/ASHA TRADERS/REF", 2, customers)
     assert not points_elsewhere("UPI 98765", 2, customers)
+
+
+def test_a_shorter_name_inside_a_longer_one_does_not_count():
+    from app.matching.payer_name import points_elsewhere
+    from app.matching.types import CustomerName
+
+    customers = (CustomerName(1, "Asha"), CustomerName(2, "Asha Traders"))
+    assert points_elsewhere("NEFT ASHA TRADERS", 1, customers)
+    assert not points_elsewhere("NEFT ASHA TRADERS", 2, customers)
+
+
+def test_naming_a_second_customer_as_well_is_a_conflict():
+    decision = run("75600", "ASHA TRADERS FOR BHARAT STORES INV-1041 INV-1042")
+    assert decision.outcome == Outcome.REVIEW
+    assert ReasonCode.NAME_CONFLICT in reasons(decision)
+
+
+def test_two_customers_with_the_same_name_go_to_a_person():
+    from app.matching.payer_name import points_elsewhere
+    from app.matching.types import CustomerName
+
+    customers = (CustomerName(1, "Asha Traders"), CustomerName(2, "Asha Traders Pvt Ltd"))
+    assert points_elsewhere("NEFT ASHA TRADERS", 1, customers)

@@ -1,0 +1,34 @@
+"""Turns a reason code and numbers into a sentence. Built by code, never by AI."""
+
+from collections.abc import Mapping, Sequence
+from decimal import Decimal
+
+from app.matching.types import ReasonCode
+
+SENTENCES = {
+    ReasonCode.ALREADY_SETTLED: "{invoices}: nothing left to pay",
+    ReasonCode.DATED_AFTER_PAYMENT: "{invoices}: issued after the money arrived",
+    ReasonCode.OUTSIDE_WINDOW: "{invoices}: not searched, older than the search window",
+    ReasonCode.OVER_LIMIT: "{invoices}: not searched, too many open invoices",
+    ReasonCode.NO_TDS_RULE: "{invoices}: no TDS rate, so only full payment was tried",
+    ReasonCode.PARTLY_PAID: "{invoices}: partly paid, so only the rest was tried",
+    ReasonCode.NAME_NOT_RECOGNISED: "No customer name found in the note, so no search",
+    ReasonCode.NAME_CONFLICT: "{invoices}: the payer name and the invoices do not agree",
+    ReasonCode.REFERENCE_NOT_EXACT: "{invoices}: the number in the note is only similar",
+    ReasonCode.NOT_NAMED: "Not posted by itself: the note does not name exactly {invoices}",
+    ReasonCode.BELOW_THRESHOLD: "Not posted by itself: the score is too low",
+    ReasonCode.NO_INVOICE_NUMBER: "The note has no invoice number",
+    ReasonCode.TOO_MANY_NAMED: "The note names too many invoices to check automatically",
+    ReasonCode.MORE_THAN_ONE_ANSWER: "Another combination gives the same total",
+    ReasonCode.SEARCH_INCOMPLETE: "The search stopped at its limit",
+}
+
+
+def describe(
+    reason: ReasonCode, invoice_ids: Sequence[int], gap: Decimal | None, numbers: Mapping[int, str]
+) -> str:
+    invoices = ", ".join(numbers.get(invoice_id, "?") for invoice_id in invoice_ids)
+    if reason is ReasonCode.AMOUNT_GAP:
+        direction = "short by" if gap > 0 else "over by"
+        return f"{invoices}: {direction} Rs {abs(gap):,.2f}"
+    return SENTENCES[reason].format(invoices=invoices)

@@ -14,14 +14,24 @@ def normalise(text: str) -> str:
 
 
 def customers_named(narration: str, customers: Sequence[CustomerName]) -> set[int]:
-    padded = f" {normalise(narration)} "
+    """Customers whose whole name is in the note. A name inside a longer one is ignored."""
+    words = normalise(narration).split()
+    spans: list[tuple[int, int, int]] = []
+    for customer in customers:
+        name = normalise(customer.name).split()
+        if not name:
+            continue
+        for start in range(len(words) - len(name) + 1):
+            if words[start : start + len(name)] == name:
+                spans.append((start, start + len(name), customer.customer_id))
     return {
-        customer.customer_id
-        for customer in customers
-        if (name := normalise(customer.name)) and f" {name} " in padded
+        customer_id
+        for start, end, customer_id in spans
+        if not any(s <= start and end <= e and e - s > end - start for s, e, _ in spans)
     }
 
 
 def points_elsewhere(narration: str, customer_id: int, customers: Sequence[CustomerName]) -> bool:
+    """True unless the note names no customer, or names only this one."""
     found = customers_named(narration, customers)
-    return bool(found) and customer_id not in found
+    return bool(found) and found != {customer_id}
