@@ -1,0 +1,47 @@
+{
+  "invoices": {
+    "INV-1041": {"total": "59000", "taxable": "50000", "rate": "10", "customer": 1},
+    "INV-1042": {"total": "23600", "taxable": "20000", "rate": "10", "customer": 1},
+    "INV-7":    {"total": "11800", "taxable": "10000", "rate": "10", "customer": 1},
+    "INV-8":    {"total": "11800", "taxable": "10000", "rate": "10", "customer": 1},
+    "INV-901":  {"total": "59000", "taxable": "50000", "rate": "10", "customer": 1},
+    "INV-902":  {"total": "59000", "taxable": "50000", "rate": "10", "customer": 1},
+    "INV-104":  {"total": "1180", "taxable": "1000", "customer": 2},
+    "SRV-55":   {"total": "5900", "taxable": "5000", "rate": "2", "customer": 2},
+    "INV-300":  {"total": "1000", "taxable": "1000", "customer": 2}
+  },
+  "cases": [
+    {"name": "exact single", "open": ["INV-104"], "amount": "1180", "note": "NEFT BHARAT STORES INV-104", "outcome": "AUTO", "lines": {"INV-104": "FULL"}},
+    {"name": "exact with other invoices open", "open": ["INV-1041", "INV-1042"], "amount": "59000", "note": "RTGS ASHA TRADERS INV-1041", "outcome": "AUTO", "lines": {"INV-1041": "FULL"}},
+    {"name": "exact lower case", "open": ["INV-1042"], "amount": "23600", "note": "upi inv-1042 asha traders", "outcome": "AUTO", "lines": {"INV-1042": "FULL"}},
+    {"name": "exact with number only", "open": ["INV-300"], "amount": "1000", "note": "IMPS INV-300", "outcome": "AUTO", "lines": {"INV-300": "FULL"}},
+    {"name": "exact inside a noisy note", "open": ["SRV-55"], "amount": "5900", "note": "NEFT-HDFC0000123-SRV-55-REF998877", "outcome": "AUTO", "lines": {"SRV-55": "FULL"}},
+
+    {"name": "after TDS 10 percent", "open": ["INV-1041"], "amount": "54000", "note": "INV-1041", "outcome": "AUTO", "lines": {"INV-1041": "AFTER_TDS"}},
+    {"name": "after TDS second invoice", "open": ["INV-1042"], "amount": "21600", "note": "INV-1042", "outcome": "AUTO", "lines": {"INV-1042": "AFTER_TDS"}},
+    {"name": "after TDS 2 percent", "open": ["SRV-55"], "amount": "5800", "note": "SRV-55", "outcome": "AUTO", "lines": {"SRV-55": "AFTER_TDS"}},
+    {"name": "after TDS monthly retainer", "open": ["INV-7", "INV-8"], "amount": "10800", "note": "INV-7", "outcome": "AUTO", "lines": {"INV-7": "AFTER_TDS"}},
+    {"name": "after TDS one rupee short", "open": ["INV-1041"], "amount": "53999", "note": "INV-1041", "outcome": "AUTO", "lines": {"INV-1041": "AFTER_TDS"}},
+
+    {"name": "two invoices both after TDS", "open": ["INV-1041", "INV-1042"], "amount": "75600", "note": "INV-1041 INV-1042", "outcome": "AUTO", "lines": {"INV-1041": "AFTER_TDS", "INV-1042": "AFTER_TDS"}},
+    {"name": "two invoices both in full", "open": ["INV-1041", "INV-1042"], "amount": "82600", "note": "INV-1041,INV-1042", "outcome": "AUTO", "lines": {"INV-1041": "FULL", "INV-1042": "FULL"}},
+    {"name": "one in full and one after TDS", "open": ["INV-1041", "INV-1042"], "amount": "80600", "note": "INV-1041 INV-1042", "outcome": "AUTO", "lines": {"INV-1041": "FULL", "INV-1042": "AFTER_TDS"}},
+    {"name": "two invoices of the second customer", "open": ["SRV-55", "INV-104"], "amount": "6980", "note": "BHARAT STORES SRV-55 INV-104", "outcome": "AUTO", "lines": {"SRV-55": "AFTER_TDS", "INV-104": "FULL"}},
+
+    {"name": "two rupees short over two invoices", "open": ["INV-1041", "INV-1042"], "amount": "75598", "note": "INV-1041 INV-1042", "outcome": "AUTO", "lines": {"INV-1041": "AFTER_TDS", "INV-1042": "AFTER_TDS"}},
+    {"name": "six rupees short", "open": ["INV-1041", "INV-1042"], "amount": "75594", "note": "INV-1041 INV-1042", "outcome": "REVIEW", "reason": "AMOUNT_GAP"},
+    {"name": "one rupee extra stays unallocated", "open": ["INV-104"], "amount": "1181", "note": "INV-104", "outcome": "AUTO", "lines": {"INV-104": "FULL"}},
+
+    {"name": "remainder of a partly paid invoice", "open": ["INV-1041"], "settled": {"INV-1041": "9000"}, "amount": "50000", "note": "INV-1041", "outcome": "AUTO", "lines": {"INV-1041": "FULL"}},
+    {"name": "TDS is not assumed on a partly paid invoice", "open": ["INV-1041"], "settled": {"INV-1041": "9000"}, "amount": "45000", "note": "INV-1041", "outcome": "REVIEW", "reason": "AMOUNT_GAP"},
+    {"name": "paid twice", "open": ["INV-104"], "settled": {"INV-104": "1180"}, "amount": "1180", "note": "INV-104", "outcome": "REVIEW", "reason": "ALREADY_SETTLED"},
+
+    {"name": "another customer paying", "open": ["INV-1041"], "amount": "59000", "note": "NEFT BHARAT STORES INV-1041", "outcome": "REVIEW", "reason": "NAME_CONFLICT"},
+    {"name": "invoices of two customers", "open": ["INV-104", "INV-1042"], "amount": "24780", "note": "INV-104 INV-1042", "outcome": "REVIEW", "reason": "NAME_CONFLICT"},
+
+    {"name": "retainer two answers", "open": ["INV-7", "INV-8"], "amount": "22600", "note": "INV-7 INV-8", "outcome": "REVIEW", "reason": "MORE_THAN_ONE_ANSWER"},
+    {"name": "large twins two answers", "open": ["INV-901", "INV-902"], "amount": "113000", "note": "INV-901 INV-902", "outcome": "REVIEW", "reason": "MORE_THAN_ONE_ANSWER"},
+
+    {"name": "no invoice number", "open": ["INV-104"], "amount": "500", "note": "UPI UNKNOWN", "outcome": "UNMATCHED", "reason": "NO_INVOICE_NUMBER"}
+  ]
+}
