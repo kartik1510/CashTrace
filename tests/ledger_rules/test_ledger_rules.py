@@ -41,10 +41,12 @@ BROKEN_RULES = {
 }
 LIVE_POSTINGS = "SELECT id FROM posting WHERE kind = 'POST' AND reversed_by_id IS NULL ORDER BY id"
 
+PENDING_SUGGESTIONS = "SELECT id FROM match_suggestion WHERE status = 'PENDING' ORDER BY id"
+
 lines = st.lists(
     st.tuples(
         st.sampled_from(sorted(INVOICES)),
-        st.sampled_from(["full", "after tds", "short"]),
+        st.sampled_from(["full", "after tds", "short", "one of each"]),
         st.booleans(),  # also name a second invoice
     ),
     min_size=1,
@@ -75,7 +77,10 @@ class LedgerMachine(RuleBasedStateMachine):
         for number, kind, add_second in wanted:
             self.line_number += 1
             full, after_tds = INVOICES[number]
-            amount = {"full": full, "after tds": after_tds, "short": "700.00"}[kind]
+            amount = {
+                "full": full, "after tds": after_tds, "short": "700.00",
+                "one of each": "80600.00",
+            }[kind]
             note = f"NEFT {number}" + (" INV-1042" if add_second else "")
             rows.append(f"001,2026-12-01,REF{self.line_number},{note},{amount},0.00\n")
         content = (HEADER + "".join(rows)).encode()
@@ -97,6 +102,15 @@ class LedgerMachine(RuleBasedStateMachine):
     def reverse_a_posting(self, data):
         posting_id = data.draw(st.sampled_from([row.id for row in query(LIVE_POSTINGS)]))
         assert self.client.post(f"/postings/{posting_id}/reverse").status_code == 200
+
+    @precondition(lambda self: query(PENDING_SUGGESTIONS))
+    @rule(data=st.data(), action=st.sampled_from(["approve", "approve", "reject"]))
+    def decide_a_suggestion(self, data, action):
+        ids = [row.id for row in query(PENDING_SUGGESTIONS)]
+        suggestion_id = data.draw(st.sampled_from(ids))
+        response = self.client.post(f"/suggestions/{suggestion_id}/{action}")
+        # 409 is a correct refusal: already posted, or the invoices have changed.
+        assert response.status_code in (200, 409), response.text
 
     @invariant()
     def ledger_rules_hold(self):
